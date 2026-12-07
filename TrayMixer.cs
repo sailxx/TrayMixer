@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("TrayMixer")]
 [assembly: System.Reflection.AssemblyProduct("TrayMixer")]
 [assembly: System.Reflection.AssemblyDescription("Lightweight Windows 11 tray volume mixer")]
-[assembly: System.Reflection.AssemblyVersion("3.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("3.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("3.3.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.3.0.0")]
 
 namespace TrayMixer
 {
@@ -348,7 +348,13 @@ namespace TrayMixer
         public int Value; public bool Muted;
         public string Label { get { return MixerPreferences.SliderName(Key, Text); } }
 
-        public void Sync() { try { Value = (int)Math.Round(GetVol() * 100); Muted = GetMute != null && GetMute(); } catch { } }
+        public bool Sync()
+        {
+            int previousValue = Value;
+            bool previouslyMuted = Muted;
+            try { Value = (int)Math.Round(GetVol() * 100); Muted = GetMute != null && GetMute(); } catch { }
+            return Value != previousValue || Muted != previouslyMuted;
+        }
     }
 
     // ───────────────────────── Всплывающее окно ─────────────────────────
@@ -398,9 +404,6 @@ namespace TrayMixer
         Font fText, fValue, fBattery, fGlyph, fMediaGlyph, fBadge;
         int backdrop;
         bool frostedTransparency;
-
-        readonly Stopwatch hiddenFor = new Stopwatch();
-        public bool CanOpenFromTray { get { return !hiddenFor.IsRunning || hiddenFor.ElapsedMilliseconds > 300; } }
 
         public Popup(int backdrop, float scale)
         {
@@ -490,13 +493,35 @@ namespace TrayMixer
             wallpaper.Dispose();
             mediaTip.BackColor = FrostedWallpaper.BaseColor(T, Backdrop);
             mediaTip.ForeColor = T.Fg;
-            RefreshContent(true);
+            if (items.Count == 0)
+            {
+                items.Add(new Item { K = Kind.Note, Text = Loc.Text("Загрузка микшера…", "Loading mixer…"), Y = S(6), H = S(40) });
+                if (contentHeight == 0) contentHeight = S(260);
+            }
+            Place(S(W), contentHeight);
             Show(); Activate(); Native.SetForegroundWindow(Handle);
             if (!Visible) return;
+            Update();
             sync.Start();
-            RefreshMedia();
+            int generation = popupGeneration;
+            BeginInvoke((Action)(() =>
+            {
+                if (!Visible || generation != popupGeneration) return;
+                RefreshContent(true);
+                RefreshMedia();
+            }));
             // Яркость читается в фоне: окно открывается сразу с прошлыми значениями
-            Brightness.ScanAsync(() => { try { BeginInvoke((Action)(() => RefreshContent(false))); } catch { } });
+            Brightness.ScanAsync(() =>
+            {
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (Visible && !SameMonitors(Brightness.Displays)) RefreshContent(false);
+                    }));
+                }
+                catch (InvalidOperationException) { }
+            });
         }
 
         public void HidePopup()
@@ -513,11 +538,12 @@ namespace TrayMixer
             focusedMedia = pressedMedia = -1;
             mediaTip.SetToolTip(this, null);
             batteryAge.Reset();
+            batteries.Clear();
             displayedMonitors = null;
             scrollOffset = 0;
             Audio.ClearMetadata();
             FreeDib();
-            hiddenFor.Restart();
+            wallpaper.Dispose();
         }
 
         protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!rowFlyout.Visible) HidePopup(); }
@@ -571,6 +597,7 @@ namespace TrayMixer
             finally { readingMedia = false; }
             if (IsDisposed || !Visible) return;
             if (generation != popupGeneration) { RefreshMedia(); return; }
+            bool hadTrack = track != null;
             track = next;
             if (seeking != null && (!seeking.SameTrack(track) || !track.CanSeek))
             {
@@ -583,7 +610,7 @@ namespace TrayMixer
             if (focusedMedia >= 0 && !MediaEnabled(focusedMedia)) focusedMedia = -1;
             UpdateMediaTip();
             UpdateTimelineTimer();
-            InvalidateMedia();
+            if (hadTrack || track != null) InvalidateMedia();
         }
 
         bool MediaEnabled(int index)
@@ -728,8 +755,9 @@ namespace TrayMixer
         public void SyncValues()
         {
             if (!Visible) return;
-            foreach (var it in items) if (it.K == Kind.Row && it != dragItem) it.Sync();
-            Invalidate();
+            foreach (var it in items)
+                if (it.K == Kind.Row && it != dragItem && it.Sync())
+                    Invalidate(new Rectangle(0, it.Y - scrollOffset, ClientSize.Width, it.H));
         }
 
         public void RefreshContent(bool force)
@@ -746,7 +774,17 @@ namespace TrayMixer
             string sig = Sig(devs, apps);
             if (!batteryAge.IsRunning || batteryAge.ElapsedMilliseconds >= 10000)
             {
-                batteries = HeadsetBattery.Read(devs);
+                var next = HeadsetBattery.Read(devs);
+                bool changed = next.Count != batteries.Count;
+                foreach (var pair in next)
+                {
+                    int previous;
+                    if (batteries.TryGetValue(pair.Key, out previous) && previous == pair.Value) continue;
+                    changed = true;
+                    break;
+                }
+                if (changed) Invalidate();
+                batteries = next;
                 batteryAge.Restart();
             }
             if (!force && sig == signature && SameMonitors(disps)) { SyncValues(); return; }
@@ -798,7 +836,7 @@ namespace TrayMixer
                 {
                     K = Kind.Row, Text = d.Label, Key = "disp:" + d.Key, Glyph = Glyphs.Sun,
                     GetVol = () => disp.Percent / 100f,
-                    SetVol = v => { var current = Brightness.Find(disp.Key); if (current != null) current.Set((int)Math.Round(v * 100)); }
+                    SetVol = v => disp.Set((int)Math.Round(v * 100))
                 });
             }
             // Фильтр синего света и затемнение — для всех экранов сразу; клик по иконке включает и выключает
@@ -962,7 +1000,7 @@ namespace TrayMixer
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             if (frostedTransparency)
             {
-                wallpaper.Paint(g, this, s);
+                if (signature.Length != 0) wallpaper.Paint(g, this, s);
                 FrostedWallpaper.PaintOutline(g, ClientSize, s);
             }
             var drawingState = g.Save();
@@ -1266,15 +1304,15 @@ namespace TrayMixer
             if (e.Button == MouseButtons.Right && it != null && it.K == Kind.Row)
             {
                 // Правый клик по строке — скрыть её (вернуть можно в меню значка в трее)
-                var row = it;
+                string key = it.Key, text = it.Text;
                 if (rowMenu.MenuItems.Count != 0)
                 {
                     var previous = rowMenu.MenuItems[0];
                     rowMenu.MenuItems.RemoveAt(0);
                     previous.Dispose();
                 }
-                rowMenu.MenuItems.Add(new MenuItem(Loc.Text("Скрыть «", "Hide “") + row.Label.Replace("&", "&&") + Loc.Text("»", "”"),
-                    delegate { Hidden.Hide(row.Key, row.Text); RefreshContent(true); }));
+                rowMenu.MenuItems.Add(new MenuItem(Loc.Text("Скрыть «", "Hide “") + it.Label.Replace("&", "&&") + Loc.Text("»", "”"),
+                    delegate { Hidden.Hide(key, text); RefreshContent(true); }));
                 rowFlyout.RefreshItems();
                 rowFlyout.Show(this, e.Location);
                 return;
@@ -1624,6 +1662,17 @@ namespace TrayMixer
         public event Action OpenShortcutPressed;
         public bool HasOpenShortcut { get { return hotkeyId != 0; } }
 
+        public bool ContainsPointer()
+        {
+            var identifier = new NotifyIconIdentifier
+            {
+                Size = Marshal.SizeOf(typeof(NotifyIconIdentifier)), Window = Handle, Id = 1, Guid = guid
+            };
+            NotifyIconRect bounds;
+            return Shell_NotifyIconGetRect(ref identifier, out bounds) == 0 &&
+                Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom).Contains(Cursor.Position);
+        }
+
         [DllImport("user32.dll")]
         static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
         [DllImport("user32.dll")]
@@ -1739,6 +1788,14 @@ namespace TrayMixer
         static extern int RegisterWindowMessage(string name);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern bool Shell_NotifyIcon(int message, ref NotifyIconData data);
+        [DllImport("shell32.dll", ExactSpelling = true)]
+        static extern int Shell_NotifyIconGetRect(ref NotifyIconIdentifier identifier, out NotifyIconRect bounds);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct NotifyIconIdentifier { public int Size; public IntPtr Window; public int Id; public Guid Guid; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct NotifyIconRect { public int Left, Top, Right, Bottom; }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct NotifyIconData
@@ -2219,72 +2276,96 @@ namespace TrayMixer
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", AppName = "TrayMixer", CfgKey = @"Software\TrayMixer";
         readonly TrayIcon icon;
         readonly BatteryTray batteryTray;
-        readonly Popup popup;
-        readonly TrayFlyout flyout;
-        readonly ContextMenu trayMenu = new ContextMenu();
+        readonly Control dispatcher = new Control();
+        Popup popup;
+        TrayFlyout flyout;
+        ContextMenu trayMenu;
         readonly float scale;
         readonly Notifier notifier;
         readonly System.Windows.Forms.Timer audioRetry = new System.Windows.Forms.Timer { Interval = 1000 };
+        readonly AndroidRemote androidRemote;
         IMMDeviceEnumerator audioEnumerator;
         IAudioEndpointVolume defVol;
         string lastGlyph; bool lastLight;
         bool settingsOpen;
+        int backdrop;
+        readonly Stopwatch trayClickDeactivation = new Stopwatch();
 
         public TrayApp(float scale)
         {
             this.scale = scale;
-            popup = new Popup(Theme.RegInt(CfgKey, "Backdrop", Popup.Mica), scale);
-            popup.CreateControl(); GC.KeepAlive(popup.Handle); // окно нужно сразу: через него приходят уведомления
+            backdrop = Theme.RegInt(CfgKey, "Backdrop", Popup.Mica);
+            dispatcher.CreateControl();
 
             try { Native.SetPreferredAppMode(1); Native.FlushMenuThemes(); } catch { } // тёмное контекстное меню
-            flyout = new TrayFlyout(trayMenu, scale, () => popup.Backdrop);
             icon = new TrayIcon(button => {
-                if (button == MouseButtons.Right) { popup.HidePopup(); BuildTrayMenu(); flyout.ShowFlyout(); }
-                else { flyout.Close(); OnTrayClick(button); }
+                if (button == MouseButtons.Right) ShowTrayMenu();
+                else { if (flyout != null) flyout.Close(); OnTrayClick(button); }
             });
             icon.OpenShortcutPressed += OpenMixer;
             icon.SetOpenShortcut(MixerPreferences.OpenShortcut, false);
 
-            notifier = new Notifier(popup)
+            notifier = new Notifier(dispatcher)
             {
-                VolumeChanged = () => { UpdateTray(); popup.SyncValues(); },
-                DevicesChanged = () => { Rebind(); if (popup.Visible) popup.RefreshContent(true); }
+                VolumeChanged = () => { UpdateTray(); if (popup != null) popup.SyncValues(); },
+                DevicesChanged = () => { Rebind(); if (popup != null && popup.Visible) popup.RefreshContent(true); }
             };
             UpdateTray();
             batteryTray = new BatteryTray(MixerPreferences.ShowBatteryIndicator);
             audioRetry.Tick += delegate { ConnectAudio(); };
-            popup.BeginInvoke((Action)(() => {
-                ConnectAudio();
-                Brightness.ScanAsync(null);
-                BlueLight.Start();
-            }));
+            ConnectAudio();
+            androidRemote = new AndroidRemote(dispatcher, RemoteVolume, scale, () => backdrop);
+            BlueLight.Start();          // вернуть фильтр синего света и затемнение с прошлого запуска
         }
 
         public void RequestOpen()
         {
-            try { popup.BeginInvoke((Action)OpenMixer); }
+            try { dispatcher.BeginInvoke((Action)OpenMixer); }
             catch (InvalidOperationException) { } // The window is closing.
         }
 
         void OpenMixer()
         {
             if (settingsOpen) return;
-            flyout.Close();
+            if (flyout != null) flyout.Close();
+            if (popup == null)
+            {
+                popup = new Popup(backdrop, scale);
+                popup.Deactivate += delegate
+                {
+                    if (popup.Visible && Control.MouseButtons == MouseButtons.Left && icon.ContainsPointer())
+                        trayClickDeactivation.Restart();
+                };
+            }
             if (popup.Visible) popup.Activate();
             else popup.ShowPopup();
         }
 
         public void Dispose()
         {
+            androidRemote.Dispose();
             batteryTray.Dispose();
             audioRetry.Dispose();
             BlueLight.Reset();
             if (defVol != null) try { defVol.UnregisterControlChangeNotify(notifier); } catch { }
             if (audioEnumerator != null) try { audioEnumerator.UnregisterEndpointNotificationCallback(notifier); } catch { }
             icon.Dispose();
-            flyout.Dispose();
-            trayMenu.Dispose();
-            popup.Dispose();
+            if (flyout != null) flyout.Dispose();
+            if (trayMenu != null) trayMenu.Dispose();
+            if (popup != null) popup.Dispose();
+            dispatcher.Dispose();
+        }
+
+        void ShowTrayMenu()
+        {
+            if (popup != null) popup.HidePopup();
+            if (flyout == null)
+            {
+                trayMenu = new ContextMenu();
+                flyout = new TrayFlyout(trayMenu, scale, () => backdrop);
+            }
+            BuildTrayMenu();
+            flyout.ShowFlyout();
         }
 
         void BuildTrayMenu()
@@ -2305,12 +2386,12 @@ namespace TrayMixer
             var settings = new MenuItem(Loc.Text("Настройки", "Settings"), new[]
             {
                 language,
-                new MenuItem(Loc.Text("Названия ползунков…", "Slider names…"), delegate { popup.BeginInvoke((Action)ShowSliderNames); }),
-                new MenuItem(Loc.Text("Горячая клавиша…", "Keyboard shortcut…"), delegate { popup.BeginInvoke((Action)ShowOpenShortcut); }),
+                new MenuItem(Loc.Text("Названия ползунков…", "Slider names…"), delegate { dispatcher.BeginInvoke((Action)ShowSliderNames); }),
+                new MenuItem(Loc.Text("Горячая клавиша…", "Keyboard shortcut…"), delegate { dispatcher.BeginInvoke((Action)ShowOpenShortcut); }),
                 new MenuItem("-"),
-                new MenuItem(Loc.Text("Фон: Mica", "Background: Mica"), delegate { SetBackdrop(Popup.Mica); }) { RadioCheck = true, Checked = popup.Backdrop == Popup.Mica },
-                new MenuItem(Loc.Text("Фон: Acrylic", "Background: Acrylic"), delegate { SetBackdrop(Popup.Acrylic); }) { RadioCheck = true, Checked = popup.Backdrop == Popup.Acrylic },
-                new MenuItem(Loc.Text("Фон: Матовое стекло", "Background: Frosted Glass"), delegate { SetBackdrop(Popup.FrostedGlass); }) { RadioCheck = true, Checked = popup.Backdrop == Popup.FrostedGlass },
+                new MenuItem(Loc.Text("Фон: Mica", "Background: Mica"), delegate { SetBackdrop(Popup.Mica); }) { RadioCheck = true, Checked = backdrop == Popup.Mica },
+                new MenuItem(Loc.Text("Фон: Acrylic", "Background: Acrylic"), delegate { SetBackdrop(Popup.Acrylic); }) { RadioCheck = true, Checked = backdrop == Popup.Acrylic },
+                new MenuItem(Loc.Text("Фон: Матовое стекло", "Background: Frosted Glass"), delegate { SetBackdrop(Popup.FrostedGlass); }) { RadioCheck = true, Checked = backdrop == Popup.FrostedGlass },
                 new MenuItem("-"),
                 new MenuItem(Loc.Text("Показывать заряд на панели задач", "Show battery on the taskbar"), delegate { ToggleBatteryIndicator(); }) { Checked = batteryTray.Enabled },
                 new MenuItem(Loc.Text("Запускать вместе с Windows", "Run at Windows startup"), delegate { ToggleAutostart(); }) { Checked = IsAutostart() }
@@ -2319,6 +2400,10 @@ namespace TrayMixer
             {
                 new MenuItem(Loc.Text("Параметры звука", "Sound settings"), delegate { Open("ms-settings:sound"); }),
                 new MenuItem(Loc.Text("Микшер громкости Windows", "Windows volume mixer"), delegate { Open("ms-settings:apps-volume"); }),
+                new MenuItem(Loc.Text("Пульт Android…", "Android remote…"), delegate
+                {
+                    dispatcher.BeginInvoke((Action)(() => { using (var dialog = androidRemote.CreateDialog()) ShowSettingsDialog(dialog); }));
+                }),
                 new MenuItem("-"), hidden, settings, new MenuItem("-"),
                 new MenuItem(Loc.Text("Выход", "Exit"), delegate { Application.Exit(); })
             });
@@ -2347,9 +2432,9 @@ namespace TrayMixer
         void ShowSliderNames()
         {
             using (var font = new Font(Theme.FontName, (float)Math.Round(14 * scale), GraphicsUnit.Pixel))
-            using (var dialog = new SliderNameDialog(scale, font, popup.Backdrop))
+            using (var dialog = new SliderNameDialog(scale, font, backdrop))
                 ShowSettingsDialog(dialog);
-            if (popup.Visible) popup.RefreshContent(true);
+            if (popup != null && popup.Visible) popup.RefreshContent(true);
         }
 
         void ShowOpenShortcut()
@@ -2357,7 +2442,7 @@ namespace TrayMixer
             Keys shortcut = MixerPreferences.OpenShortcut;
             using (var font = new Font(Theme.FontName, (float)Math.Round(14 * scale), GraphicsUnit.Pixel))
             using (var dialog = new ShortcutDialog(scale, font, shortcut, shortcut != Keys.None && !icon.HasOpenShortcut,
-                keys => icon.SetOpenShortcut(keys, true), popup.Backdrop))
+                keys => icon.SetOpenShortcut(keys, true), backdrop))
                 ShowSettingsDialog(dialog);
         }
 
@@ -2367,8 +2452,8 @@ namespace TrayMixer
             settingsOpen = true;
             try
             {
-                flyout.Close();
-                popup.HidePopup();
+                if (flyout != null) flyout.Close();
+                if (popup != null) popup.HidePopup();
                 dialog.Shown += delegate { Native.SetForegroundWindow(dialog.Handle); };
                 dialog.ShowDialog();
             }
@@ -2418,7 +2503,8 @@ namespace TrayMixer
 
         void SetBackdrop(int b)
         {
-            popup.Backdrop = b;
+            backdrop = b;
+            if (popup != null) popup.Backdrop = b;
             try { using (var k = Registry.CurrentUser.CreateSubKey(CfgKey)) k.SetValue("Backdrop", b); }
             catch (UnauthorizedAccessException) { }
             catch (SecurityException) { }
@@ -2429,8 +2515,11 @@ namespace TrayMixer
         {
             if (button == MouseButtons.Left)
             {
-                if (popup.Visible) popup.HidePopup();
-                else if (popup.CanOpenFromTray) popup.ShowPopup();
+                // Explorer can take focus on mouse-down before delivering its mouse-up callback.
+                bool alreadyClosed = trayClickDeactivation.IsRunning && trayClickDeactivation.ElapsedMilliseconds < 300;
+                trayClickDeactivation.Reset();
+                if (popup != null && popup.Visible) popup.HidePopup();
+                else if (!alreadyClosed) OpenMixer();
             }
             else if (button == MouseButtons.Middle && defVol != null)
             {
@@ -2460,6 +2549,19 @@ namespace TrayMixer
                 lastGlyph = glyph; lastLight = light;
             }
             icon.Update(replacement, text);
+        }
+
+        object RemoteVolume(string action, int value)
+        {
+            if (defVol == null) return null;
+            bool muted;
+            defVol.GetMute(out muted);
+            if (action == "volume") defVol.SetMasterVolumeLevelScalar(value / 100f, ref Audio.Ctx);
+            if (action == "mute") defVol.SetMute(!muted, ref Audio.Ctx);
+            float level;
+            defVol.GetMasterVolumeLevelScalar(out level);
+            defVol.GetMute(out muted);
+            return new { value = (int)Math.Round(level * 100), muted = muted };
         }
 
         static Icon MakeIcon(bool dim, bool light)
@@ -2567,7 +2669,11 @@ namespace TrayMixer
                 {
                     var wait = ThreadPool.RegisterWaitForSingleObject(openRequest,
                         delegate { app.RequestOpen(); }, null, Timeout.Infinite, false);
-                    try { Application.Run(); }
+                    try
+                    {
+                        if (!startup) app.RequestOpen();
+                        Application.Run();
+                    }
                     finally { wait.Unregister(null); }
                 }
             }

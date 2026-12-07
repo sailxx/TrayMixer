@@ -12,8 +12,9 @@
 
 **Никакой телеметрии и аккаунта.** Открытый исходный код под Apache 2.0.
 
-<img src="https://img.shields.io/badge/Windows-v3.0.2-2E9BFF" alt="Выпуск Windows v3.0.2">
+<img src="https://img.shields.io/badge/Windows-v3.3.0-2E9BFF" alt="Выпуск Windows v3.3.0">
 <img src="https://img.shields.io/badge/Windows-11%20x64-2E9BFF" alt="Windows 11 x64">
+<a href="https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1"><img src="https://img.shields.io/badge/Android-Beta-2E9BFF" alt="Пульт Android — бета"></a>
 <img src="https://img.shields.io/badge/Linux-v3.1.1%20preview-2E9BFF" alt="Linux предварительный просмотр v3.1.1">
 <img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-2E9BFF" alt="Linux AppImage , DEB и RPM">
 <img src="https://img.shields.io/badge/code-C%23-2E9BFF" alt="До-диез">
@@ -24,7 +25,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Баннер TrayMixer с всплывающим меню Windows, громкостью вывода и приложения, элементами управления отображением и локальными настройками.">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Загрузите установщик Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Скачать пакеты Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Загрузите портативный исполняемый файл Windows."></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Прочтите примечания к выпуску"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.3.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Загрузите установщик Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Скачать пакеты Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.3.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Загрузите портативный исполняемый файл Windows."></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Прочтите примечания к выпуску"></a>
 
 </div>
 
@@ -34,6 +35,12 @@
 
 <details>
 <summary><b>Подробнее о функциях</b></summary>
+
+### Пульт Android в бета-версии
+
+Телефон с Android 8.0 или новее управляет общей громкостью, яркостью поддерживаемых экранов и воспроизведением на ПК с Windows 11. Подключите устройства к одной локальной сети и подтвердите шестизначный код. Управление медиа также доступно в уведомлениях Android, если его поддерживает проигрыватель на ПК.
+
+[Скачать Android Beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1) · [Инструкция по подключению](android/README.md)
 
 ### Результаты и объем приложения
 
@@ -72,15 +79,15 @@ Windows использует закругленное всплывающее м�
 <details>
 <summary><b>Установить</b></summary>
 
-### Windows 11 · x64 · v3.0.2
+### Windows 11 · x64 · v3.3.0
 
-1. Скачать [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) для автономного установщика или [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) чтобы запустить приложение напрямую.
+1. Скачать [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.3.0/TrayMixer-Setup.exe) для автономного установщика или [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.3.0/TrayMixer.exe) чтобы запустить приложение напрямую.
 2. В Настройках выберите английский или русский, папку установки и запускать ли TrayMixer при входе в систему. Интерфейс приложения на английском языке. Программа установки создает ярлыки на рабочем столе и в меню «Пуск».
 3. Нажмите значок TrayMixer в области уведомлений, чтобы открыть микшер.
 
 Запустите программу установки еще раз, чтобы обновить или переустановить, сохранив настройки и выбор автозапуска. Удалить приложение через Windows **Установленные приложения**.
 
-Релизы не подписаны, поэтому Windows может отображать предупреждение SmartScreen. Сравните SHA -256 файла с [Примечания к выпуску Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Релизы не подписаны, поэтому Windows может отображать предупреждение SmartScreen. Сравните SHA -256 файла с [Примечания к выпуску Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.3.0).
 
 Для автоматической установки без запуска приложения запустите `TrayMixer-Setup.exe /S /NOLAUNCH` из папки установщика. Дополнительные переключатели включают в себя `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` и `/LAUNCH`. Для автоматического удаления запустите `Uninstall.exe /uninstall /S` из папки установки, которая по умолчанию `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +147,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Чтобы проверить загрузку, используйте `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` в PowerShell и сравните с [Примечания к выпуску Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), или используйте `sha256sum <filename>` на Linux и сравните с [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Чтобы проверить загрузку, используйте `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` в PowerShell и сравните с [Примечания к выпуску Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.3.0), или используйте `sha256sum <filename>` на Linux и сравните с [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer сохраняет настройки локально. Linux отправляет аудиокоманды на настроенный вами сервер PulseAudio или PipeWire-Pulse. См. [политика конфиденциальности](PRIVACY.md) и [политика безопасности](SECURITY.md). Для воспроизводимой ошибки включите версию OS, рабочий стол и затронутое оборудование в файл. [Проблема GitHub](https://github.com/sailxx/TrayMixer/issues).
 

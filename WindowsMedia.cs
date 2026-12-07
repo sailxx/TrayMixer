@@ -13,6 +13,7 @@ namespace TrayMixer
         readonly bool previous, next, toggle, play, pause;
         public readonly string Title, Artist;
         public readonly bool Playing;
+        public readonly bool Paused;
         public readonly long Start, End;
         public readonly long ReportedPosition;
         public readonly DateTimeOffset PositionUpdated;
@@ -36,6 +37,7 @@ namespace TrayMixer
                 pause = controls.IsPauseEnabled;
             }
             Playing = playback != null && playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            Paused = playback != null && playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
             Title = title;
             Artist = artist;
             if (timeline == null) return;
@@ -95,24 +97,31 @@ namespace TrayMixer
             if (toggle) return WindowsMedia.Completion(session.TryTogglePlayPauseAsync());
             return WindowsMedia.Completion(Playing ? session.TryPauseAsync() : session.TryPlayAsync());
         }
+
+        public Task<bool> SetPlaying(bool playing)
+        {
+            if (playing == Playing) return Task.FromResult(true);
+            if (playing ? play : pause) return WindowsMedia.Completion(playing ? session.TryPlayAsync() : session.TryPauseAsync());
+            return toggle ? Execute(MediaAction.PlayPause) : Task.FromResult(false);
+        }
     }
 
     sealed class WindowsMedia
     {
         GlobalSystemMediaTransportControlsSessionManager manager;
 
-        public async Task<MediaTrack> ReadAsync()
+        public async Task<MediaTrack> ReadAsync(bool preferPlaying = false)
         {
             if (manager == null) manager = await Completion(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
             var session = manager.GetCurrentSession();
-            if (session == null || IsTeams(session.SourceAppUserModelId))
+            if (session != null && IsTeams(session.SourceAppUserModelId)) session = null;
+            if (session == null || (preferPlaying && !IsPlaying(session.GetPlaybackInfo())))
             {
-                session = null;
                 foreach (var candidate in manager.GetSessions())
                 {
                     if (IsTeams(candidate.SourceAppUserModelId)) continue;
                     var playback = candidate.GetPlaybackInfo();
-                    if (playback != null && playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    if (IsPlaying(playback))
                     {
                         session = candidate;
                         break;
@@ -133,6 +142,11 @@ namespace TrayMixer
             try { timeline = session.GetTimelineProperties(); }
             catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); }
             return new MediaTrack(session, session.GetPlaybackInfo(), timeline, title, artist);
+        }
+
+        static bool IsPlaying(GlobalSystemMediaTransportControlsSessionPlaybackInfo playback)
+        {
+            return playback != null && playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         }
 
         static bool IsTeams(string source)

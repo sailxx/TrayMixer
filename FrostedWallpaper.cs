@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace TrayMixer
@@ -35,6 +36,8 @@ namespace TrayMixer
         Bitmap glass;
         Rectangle capture;
         Rectangle area;
+        bool preparing;
+        int generation;
 
         public static bool Enabled(int backdrop)
         {
@@ -95,6 +98,30 @@ namespace TrayMixer
             finally { if (desktop != null) Marshal.ReleaseComObject(desktop); }
         }
 
+        async void Prepare(Control window, Rectangle bounds, float scale)
+        {
+            preparing = true;
+            int current = generation;
+            var screen = Screen.FromRectangle(bounds).Bounds;
+            using (var result = new FrostedWallpaper())
+            {
+                try { await Task.Run(() => result.Refresh(screen, bounds, scale)); }
+                catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); }
+                finally { preparing = false; }
+
+                if (window.IsDisposed || !window.Visible) return;
+                if (current == generation && window.RectangleToScreen(window.ClientRectangle) == bounds)
+                {
+                    if (glass != null) glass.Dispose();
+                    area = bounds;
+                    capture = result.capture;
+                    glass = result.glass;
+                    result.glass = null;
+                }
+                window.Invalidate();
+            }
+        }
+
         static Image LoadWallpaper(string path)
         {
             var image = TryLoadImage(path);
@@ -152,42 +179,45 @@ namespace TrayMixer
             g.DrawImage(wallpaper, screen.X + (screen.Width - width) / 2, screen.Y + (screen.Height - height) / 2, width, height);
         }
 
-        static void Blur(Bitmap image, int radius)
+        static unsafe void Blur(Bitmap image, int radius)
         {
             int w = image.Width, h = image.Height;
+            var line = new int[Math.Max(w, h)];
             var data = image.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadWrite, image.PixelFormat);
             try
             {
-                var pixels = new int[w * h];
-                var scratch = new int[pixels.Length];
-                Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-                for (int pass = 0; pass < 3; pass++)
+                var pixels = (int*)data.Scan0;
+                int stride = data.Stride / sizeof(int);
+                fixed (int* scratch = line)
                 {
-                    for (int y = 0; y < h; y++) BlurLine(pixels, scratch, y * w, 1, w, radius);
-                    for (int x = 0; x < w; x++) BlurLine(scratch, pixels, x, w, h, radius);
+                    for (int pass = 0; pass < 3; pass++)
+                    {
+                        for (int y = 0; y < h; y++) BlurLine(pixels + y * stride, scratch, 1, w, radius);
+                        for (int x = 0; x < w; x++) BlurLine(pixels + x, scratch, stride, h, radius);
+                    }
                 }
-                Marshal.Copy(pixels, 0, data.Scan0, pixels.Length);
             }
             finally { image.UnlockBits(data); }
         }
 
-        static void BlurLine(int[] from, int[] to, int offset, int stride, int length, int radius)
+        static unsafe void BlurLine(int* pixels, int* scratch, int stride, int length, int radius)
         {
             int count = radius * 2 + 1, r = 0, g = 0, b = 0;
             for (int i = -radius; i <= radius; i++)
             {
-                int pixel = from[offset + Math.Min(length - 1, Math.Max(0, i)) * stride];
+                int pixel = pixels[Math.Min(length - 1, Math.Max(0, i)) * stride];
                 r += (pixel >> 16) & 255; g += (pixel >> 8) & 255; b += pixel & 255;
             }
             for (int i = 0; i < length; i++)
             {
-                to[offset + i * stride] = ((r + radius) / count << 16) | ((g + radius) / count << 8) | ((b + radius) / count);
-                int add = from[offset + Math.Min(length - 1, i + radius + 1) * stride];
-                int remove = from[offset + Math.Max(0, i - radius) * stride];
+                scratch[i] = ((r + radius) / count << 16) | ((g + radius) / count << 8) | ((b + radius) / count);
+                int add = pixels[Math.Min(length - 1, i + radius + 1) * stride];
+                int remove = pixels[Math.Max(0, i - radius) * stride];
                 r += ((add >> 16) & 255) - ((remove >> 16) & 255);
                 g += ((add >> 8) & 255) - ((remove >> 8) & 255);
                 b += (add & 255) - (remove & 255);
             }
+            for (int i = 0; i < length; i++) pixels[i * stride] = scratch[i];
         }
 
         public void Paint(Graphics g, Control window, float scale)
@@ -204,7 +234,11 @@ namespace TrayMixer
         public void Paint(Graphics g, Control window, float scale, Rectangle region, Color tint)
         {
             var bounds = window.RectangleToScreen(window.ClientRectangle);
-            if (area != bounds) Refresh(Screen.FromRectangle(bounds).Bounds, bounds, scale);
+            if (area != bounds)
+            {
+                if (!preparing && bounds.Width > 0 && bounds.Height > 0) Prepare(window, bounds, scale);
+                return;
+            }
             if (glass == null || region.Width <= 0 || region.Height <= 0) return;
             var destination = new Rectangle(Point.Empty, region.Size);
             var source = new RectangleF((bounds.X + region.X - capture.X) / 2f, (bounds.Y + region.Y - capture.Y) / 2f,
@@ -234,6 +268,7 @@ namespace TrayMixer
 
         public void Dispose()
         {
+            generation++;
             area = Rectangle.Empty;
             if (glass != null) { glass.Dispose(); glass = null; }
         }

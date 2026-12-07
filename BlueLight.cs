@@ -31,10 +31,10 @@ namespace TrayMixer
         public static bool FilterOn { get { return filterOn; } }
         public static bool DimOn { get { return dimOn; } }
 
-        public static void SetStrength(int v) { strength = Clamp(v); Apply(); }
-        public static void SetDim(int v) { dim = Clamp(v); Apply(); }
-        public static void SetFilterOn(bool on) { filterOn = on; Apply(); }
-        public static void SetDimOn(bool on) { dimOn = on; Apply(); }
+        public static void SetStrength(int v) { strength = Clamp(v); SettingsChanged(); }
+        public static void SetDim(int v) { dim = Clamp(v); SettingsChanged(); }
+        public static void SetFilterOn(bool on) { filterOn = on; SettingsChanged(); }
+        public static void SetDimOn(bool on) { dimOn = on; SettingsChanged(); }
 
         static int Clamp(int v) { return Math.Max(0, Math.Min(100, v)); }
         static bool Active { get { return (filterOn && strength > 0) || (dimOn && dim > 0); } }
@@ -47,18 +47,41 @@ namespace TrayMixer
             // Put the gamma back however the process ends (menu Exit, logoff, shutdown)
             AppDomain.CurrentDomain.ProcessExit += delegate { Reset(); };
             SystemEvents.SessionEnding += delegate { Reset(); };
-            guard = new Timer(delegate { if (Active) try { Write(true); } catch { } }, null, 5000, 5000);
+            UpdateGuard();
             if (Active) Apply();
             else if (Theme.RegInt(CfgKey, DirtyValue, 0) == 1)
                 // The previous run was killed while the table was still changed: restore normal gamma once
                 ThreadPool.QueueUserWorkItem(delegate { try { RestoreNormal(); } catch { } });
         }
 
+        static void SettingsChanged()
+        {
+            UpdateGuard();
+            Apply();
+        }
+
+        static void UpdateGuard()
+        {
+            lock (q)
+            {
+                if (Active && !stopped)
+                {
+                    if (guard == null)
+                        guard = new Timer(delegate { if (Active) try { Write(true); } catch { } }, null, 5000, 5000);
+                }
+                else if (guard != null)
+                {
+                    guard.Dispose();
+                    guard = null;
+                }
+            }
+        }
+
         // Give the screens their normal gamma back (on exit)
         public static bool Reset()
         {
             stopped = true;
-            var g = guard; if (g != null) g.Dispose();
+            UpdateGuard();
             return RestoreNormal();
         }
 

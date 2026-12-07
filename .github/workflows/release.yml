@@ -64,9 +64,9 @@ jobs:
           @(
             '## Windows 11 x64'
             ''
-            '- Added a dark Frosted Glass theme that blurs the desktop wallpaper. Choose it from Settings in the tray menu.'
-            '- The mixer, tray menus, and settings dialogs follow the chosen theme. Fixed uneven hover highlights, dark strips behind labels, and square corners in settings dialogs.'
-            '- Added a thin playback timeline to the mini-player. For players that support seeking, click or drag the timeline to jump to a new position. The timeline moves smoothly and holds the requested position while the player responds.'
+            '- Open the mixer with one click from the tray or by launching TrayMixer.exe. The window appears while it loads controls, and Frosted Glass is prepared in the background.'
+            '- When the mixer closes, it releases its wallpaper and drawing buffers. The blue-light timer runs only while an effect is active.'
+            '- The optional [Android remote beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1) adds local-network pairing, volume and brightness controls, and media controls in the Android notification shade.'
             ''
             '### SHA-256'
             ''

@@ -10,6 +10,7 @@ You'll get a reply within a few days.
 
 - Runs as the current user only (`asInvoker` manifest) — never asks for admin rights.
 - Sends no telemetry and has no automatic update requests.
+- The optional Android remote uses local-network discovery and encrypted connections. Pairing requires confirmation on both devices, and **Disable and reset** revokes paired phones.
 - Loads system DLLs from `System32` only (`SetDefaultDllDirectories` + `DefaultDllImportSearchPaths`), so a DLL dropped next to the exe is ignored.
 - Writes only to `HKCU\Software\TrayMixer` (settings, hidden rows) and `HKCU\...\CurrentVersion\Run` (autostart, removable from the menu).
 - Changes audio settings only through the official Windows Core Audio API, plus the `IPolicyConfig` interface Windows itself uses to switch the default device.

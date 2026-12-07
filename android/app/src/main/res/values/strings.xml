@@ -1,0 +1,3 @@
+<resources>
+    <string name="percent_value" translatable="false">%1$d%%</string>
+</resources>

@@ -4,10 +4,10 @@
 
 ## Русский
 
-TrayMixer не собирает, не хранит на сервере и не передаёт никакие данные. Программа не обращается к интернету. Она читает и меняет только громкость, яркость и ночной режим через системные интерфейсы Windows на вашем ПК; свои настройки хранит локально. Рекламы, аналитики и трекеров нет. Удаление программы и её параметров в реестре (HKCU) стирает всё.
+TrayMixer не отправляет телеметрию, не использует облачные серверы и хранит настройки локально. Если вы включите пульт Android, сопряжённые устройства будут обмениваться командами и состоянием громкости, яркости и медиа, включая название трека и исполнителя, по зашифрованному соединению в локальной сети. Автопоиск передаёт имя ПК в этой сети. Данные сопряжения хранятся на устройствах. Чтобы отозвать доступ всех телефонов, нажмите «Отключить и сбросить» в окне пульта на ПК.
 
 Актуальная версия: https://github.com/sailxx/TrayMixer/blob/main/PRIVACY.md
 
 ## English
 
-TrayMixer does not collect, store on a server or transmit any data, and never connects to the internet. It reads and changes only volume, brightness and night mode through Windows system interfaces on your PC, and keeps its settings locally in the current user registry. No ads, analytics or trackers. Deleting the program and its registry settings (HKCU) erases everything.
+TrayMixer sends no telemetry, uses no cloud servers, and stores settings locally. If you enable the Android remote, paired devices exchange commands and volume, brightness, and media status, including track title and artist, over an encrypted connection on your local network. Automatic discovery shares the PC name on that network. Pairing data stays on the devices. To revoke access for all phones, choose **Disable and reset** in the Windows remote settings.
