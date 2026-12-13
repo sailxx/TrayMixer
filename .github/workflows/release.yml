@@ -17,9 +17,9 @@ jobs:
       - name: Build
         shell: cmd
         run: build.cmd
-      - name: Test installer
-        shell: cmd
-        run: installer\test.cmd
+      - name: Build and test offline installer
+        shell: pwsh
+        run: ./rust/installer/build.ps1 -Mixer ./TrayMixer.exe -OutputDirectory . -Test
       - name: Validate release version
         shell: pwsh
         run: |
@@ -64,9 +64,9 @@ jobs:
           @(
             '## Windows 11 x64'
             ''
-            '- Open the mixer with one click from the tray or by launching TrayMixer.exe. The window appears while it loads controls, and Frosted Glass is prepared in the background.'
-            '- When the mixer closes, it releases its wallpaper and drawing buffers. The blue-light timer runs only while an effect is active.'
-            '- The optional [Android remote beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1) adds local-network pairing, volume and brightness controls, and media controls in the Android notification shade.'
+            '- The Windows mixer now runs on native Rust. Updating preserves settings, shortcuts and Android pairings.'
+            '- Volume, display brightness, media controls, tray menus and settings retain the Windows interface.'
+            '- [Android remote 1.1 beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.1.0-beta.2) adopts the Windows 11 styling and TrayMixer icon.'
             ''
             '### SHA-256'
             ''

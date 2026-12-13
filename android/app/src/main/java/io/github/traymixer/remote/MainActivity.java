@@ -35,6 +35,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -113,17 +114,17 @@ public final class MainActivity extends Activity {
         };
         scroll.addView(column, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         LinearLayout content = vertical();
-        content.setPadding(dp(16), dp(16), dp(16), dp(24));
+        content.setPadding(dp(16), dp(20), dp(16), dp(24));
         column.addView(content, new FrameLayout.LayoutParams(MATCH, WRAP));
         setContentView(scroll);
 
         LinearLayout appBar = row();
-        ImageButton mark = icon(R.drawable.ic_remote, null, false);
-        mark.setClickable(false);
-        mark.setFocusable(false);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.traymixer_mark);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         appBar.addView(mark, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        TextView heading = label("TrayMixer", 24, ink, MEDIUM);
+        TextView heading = label("TrayMixer", 23, ink, MEDIUM);
         heading.setLetterSpacing(-0.025f);
         markHeading(heading);
         LinearLayout.LayoutParams titleSize = new LinearLayout.LayoutParams(0, WRAP, 1);
@@ -134,14 +135,16 @@ public final class MainActivity extends Activity {
         appBar.addView(theme, new LinearLayout.LayoutParams(dp(48), dp(48)));
         content.addView(appBar);
         LinearLayout connection = row();
+        connection.setPadding(dp(12), dp(9), dp(12), dp(9));
+        connection.setBackground(shape(surface, 8, true));
         statusDot = label("", 12, accent, MEDIUM);
         connection.addView(statusDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
         status = label("", 14, muted, MEDIUM);
-        LinearLayout.LayoutParams statusSize = new LinearLayout.LayoutParams(MATCH, WRAP);
+        LinearLayout.LayoutParams statusSize = new LinearLayout.LayoutParams(0, WRAP, 1);
         statusSize.leftMargin = dp(9);
         connection.addView(status, statusSize);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(content, connection, 10);
+        add(content, connection, 12);
 
         intro = card();
         TextView introTitle = label("Подключите компьютер", 21, ink, MEDIUM);
@@ -163,13 +166,13 @@ public final class MainActivity extends Activity {
 
     private void applyColors() {
         boolean dark = isDark();
-        background = color(dark ? "#101010" : "#f3f3f3");
-        surface = color(dark ? "#1c1c1c" : "#fafafa");
+        background = color(dark ? "#202020" : "#f3f3f3");
+        surface = color(dark ? "#292929" : "#fbfbfb");
         ink = color(dark ? "#f6f6f6" : "#1b1b1b");
         muted = color(dark ? "#bcbcbc" : "#595959");
         line = color(dark ? "#393939" : "#dadada");
         accent = color(dark ? "#4cc2ff" : "#005fb8");
-        tint = color(dark ? "#292929" : "#ededed");
+        tint = color(dark ? "#363636" : "#f2f2f2");
         primary = accent;
         onPrimary = color(dark ? "#10202a" : "#ffffff");
     }
@@ -193,32 +196,42 @@ public final class MainActivity extends Activity {
 
     private void createMedia() {
         LinearLayout card = card();
-        TextView section = label("Медиа", 14, muted, MEDIUM);
-        markHeading(section);
-        card.addView(section);
-        trackName = label("", 22, ink, MEDIUM);
+        boolean stacked = getResources().getConfiguration().screenWidthDp < 360 ||
+            getResources().getConfiguration().fontScale > 1.25f;
+        LinearLayout transport = stacked ? vertical() : row();
+        LinearLayout metadata = vertical();
+        trackName = label("", 17, ink, MEDIUM);
+        markHeading(trackName);
         trackName.setMaxLines(2);
         trackName.setEllipsize(TextUtils.TruncateAt.END);
-        add(card, trackName, 8);
+        metadata.addView(trackName);
         artist = label("", 14, muted, SANS);
         artist.setMaxLines(2);
         artist.setEllipsize(TextUtils.TruncateAt.END);
-        add(card, artist, 3);
+        add(metadata, artist, 3);
+        if (stacked) transport.addView(metadata);
+        else transport.addView(metadata, new LinearLayout.LayoutParams(0, WRAP, 1));
 
         mediaControls = row();
-        mediaControls.setGravity(Gravity.CENTER);
+        mediaControls.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         previous = icon(R.drawable.ic_previous, "Предыдущий трек", false);
-        play = icon(R.drawable.ic_play, "Играть", true);
+        play = icon(R.drawable.ic_play, "Играть", false);
+        play.setImageTintList(ColorStateList.valueOf(accent));
         next = icon(R.drawable.ic_next, "Следующий трек", false);
         previous.setOnClickListener(v -> RemoteService.command("previous", null, 0));
         play.setOnClickListener(v -> RemoteService.command("toggle", null, 0));
         next.setOnClickListener(v -> RemoteService.command("next", null, 0));
-        mediaControls.addView(previous, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        LinearLayout.LayoutParams centered = new LinearLayout.LayoutParams(dp(70), dp(52));
-        centered.setMargins(dp(10), 0, dp(10), 0);
-        mediaControls.addView(play, centered);
-        mediaControls.addView(next, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        add(card, mediaControls, 14);
+        for (ImageButton button : new ImageButton[] {previous, play, next}) {
+            button.setBackground(ripple(Color.TRANSPARENT, 6, false));
+            mediaControls.addView(button, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
+        if (stacked) add(transport, mediaControls, 6);
+        else {
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            actionParams.setMarginStart(dp(6));
+            transport.addView(mediaControls, actionParams);
+        }
+        card.addView(transport);
 
         timeline = vertical();
         position = new Slider("Позиция воспроизведения", 1000, false, value ->
@@ -296,7 +309,8 @@ public final class MainActivity extends Activity {
         intro.setVisibility(connected ? View.GONE : View.VISIBLE);
         controls.setVisibility(connected ? View.VISIBLE : View.GONE);
         boolean saved = !RemoteService.savedPairing(this).isEmpty();
-        updateText(connectionButton, serviceRunning ? "Подключение" : saved ? "Подключиться" : "Найти компьютер");
+        updateText(connectionButton, connected ? "Управление подключением"
+            : serviceRunning ? "Подключение…" : saved ? "Подключиться" : "Найти компьютер");
         if (!Boolean.valueOf(!connected).equals(connectionButton.getTag())) {
             connectionButton.setTag(!connected);
             styleButton(connectionButton, !connected);
@@ -661,7 +675,7 @@ public final class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout layout = vertical();
         layout.setPadding(dp(16), dp(14), dp(16), dp(14));
-        layout.setBackground(shape(surface, 12, true));
+        layout.setBackground(shape(surface, 8, true));
         return layout;
     }
 
@@ -755,7 +769,7 @@ public final class MainActivity extends Activity {
 
     private RippleDrawable ripple(int fill, int radius, boolean stroke) {
         return new RippleDrawable(ColorStateList.valueOf((fill == primary ? onPrimary : ink) & 0x00ffffff | 0x1f000000),
-            shape(fill, radius, stroke), null);
+            shape(fill, radius, stroke), shape(Color.WHITE, radius, false));
     }
 
     private void add(LinearLayout parent, View child, int margin) {

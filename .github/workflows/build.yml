@@ -18,9 +18,15 @@ jobs:
       - name: Build
         shell: cmd
         run: build.cmd
-      - name: Test installer
-        shell: cmd
-        run: installer\test.cmd
+      - name: Check and test Rust
+        shell: pwsh
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml --check
+          cargo clippy --manifest-path rust/Cargo.toml --release --locked --all-targets -- -D warnings
+          cargo test --manifest-path rust/Cargo.toml --release --locked
+      - name: Build and test offline installer
+        shell: pwsh
+        run: ./rust/installer/build.ps1 -Mixer ./TrayMixer.exe -OutputDirectory . -Test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TrayMixer

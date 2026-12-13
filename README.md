@@ -14,7 +14,7 @@ Turn down a game while keeping your call audible, switch between speakers and he
 
 <img src="https://img.shields.io/badge/Windows-v3.3.0-2E9BFF" alt="Windows release v3.3.0">
 <img src="https://img.shields.io/badge/Windows-11%20x64-2E9BFF" alt="Windows 11 x64">
-<a href="https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1"><img src="https://img.shields.io/badge/Android-Beta-2E9BFF" alt="Android remote beta"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/tag/android-v1.1.0-beta.2"><img src="https://img.shields.io/badge/Android-Beta-2E9BFF" alt="Android remote beta"></a>
 <img src="https://img.shields.io/badge/Linux-v3.1.1%20preview-2E9BFF" alt="Linux preview v3.1.1">
 <img src="https://img.shields.io/badge/Linux-AppImage%20%7C%20deb%20%7C%20rpm-2E9BFF" alt="Linux AppImage, DEB and RPM">
 <img src="https://img.shields.io/badge/code-C%23-2E9BFF" alt="C sharp">
@@ -44,7 +44,7 @@ Each output has its own slider and mute control. Click an output name to select 
 
 Use an Android 8.0+ phone as a remote for the Windows 11 app over your local network. Pair with a six-digit confirmation code, then control the PC’s overall volume, supported display brightness, and media. Playback controls also appear in Android notifications when supported by the Windows player.
 
-[Download the Android beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1) · [Pairing and troubleshooting](android/README.md)
+[Download the Android beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.1.0-beta.2) · [Pairing and troubleshooting](android/README.md)
 
 ### Windows display controls
 
@@ -126,11 +126,13 @@ Monitor and driver support affect brightness on Windows. Linux packaging and sta
 
 TrayMixer is maintained by [Vlad (sailxx)](https://github.com/sailxx) under the [Apache License 2.0](LICENSE).
 
-Build Windows from a clone with the built-in .NET Framework C# compiler.
+Build Windows with Rust 1.88+ (x86_64-pc-windows-msvc) and the MSVC Build Tools. The optional offline installer also requires the Windows .NET Framework C# compiler.
 
 ```cmd
 build.cmd
 ```
+
+Run `./rust/installer/build.ps1 -Mixer ./TrayMixer.exe` in PowerShell to package the offline installer. See the [Windows build guide](rust/README.md) for testing and comparison.
 
 Build Linux with .NET SDK 10.0. See the [Linux build and packaging guide](linux/README.md#build-and-verify).
 
