@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "traymixer"
-version = "3.4.0"
+version = "3.4.1"
 dependencies = [
  "base64",
  "hmac",

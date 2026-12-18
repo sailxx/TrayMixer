@@ -64,9 +64,7 @@ jobs:
           @(
             '## Windows 11 x64'
             ''
-            '- The Windows mixer now runs on native Rust. Updating preserves settings, shortcuts and Android pairings.'
-            '- Volume, display brightness, media controls, tray menus and settings retain the Windows interface.'
-            '- [Android remote 1.1 beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.1.0-beta.2) adopts the Windows 11 styling and TrayMixer icon.'
+            '- Improved application icon quality in the mixer by using larger source icons.'
             ''
             '### SHA-256'
             ''

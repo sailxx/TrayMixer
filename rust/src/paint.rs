@@ -292,7 +292,7 @@ impl Icon {
         let path = HSTRING::from(path);
         unsafe {
             let mut handle = Default::default();
-            if ExtractIconExW(&path, 0, None, Some(&mut handle), 1) != 1 || handle.0.is_null() {
+            if ExtractIconExW(&path, 0, Some(&mut handle), None, 1) != 1 || handle.0.is_null() {
                 return None;
             }
             let bitmap = Bitmap::new(|out| GdipCreateBitmapFromHICON(handle, out));
