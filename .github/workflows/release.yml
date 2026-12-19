@@ -64,7 +64,7 @@ jobs:
           @(
             '## Windows 11 x64'
             ''
-            '- Improved application icon quality in the mixer by using larger source icons.'
+            '- Added an independent Extra dim switch for stronger screen dimming. It works together with the existing brightness and blue-light controls and resets on exit.'
             ''
             '### SHA-256'
             ''

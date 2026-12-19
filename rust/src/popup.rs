@@ -44,6 +44,7 @@ pub struct Row {
     pub default: bool,
     pub can_default: bool,
     pub can_mute: bool,
+    pub toggle: bool,
     pub level: u32,
     pub muted: bool,
     pub battery: Option<u8>,
@@ -137,6 +138,7 @@ impl Popup {
             Entry::Media => 63.0,
             Entry::Separator => 9.0,
             Entry::Note(_) => 40.0,
+            Entry::Row(row) if row.toggle => 43.0,
             Entry::Row(_) => 54.0,
         })
     }
@@ -167,6 +169,10 @@ impl Popup {
                 .sum::<f32>();
         match &self.entries[index] {
             Entry::Row(row) => {
+                if row.toggle {
+                    return (x >= self.px(8.0) && x < self.width() as f32 - self.px(8.0))
+                        .then_some((index, Part::Icon));
+                }
                 if row.can_mute && contains(self.icon_rect(top), x, y) {
                     return Some((index, Part::Icon));
                 }
@@ -411,6 +417,35 @@ impl Popup {
     fn draw_row(&self, canvas: &Canvas, text: &mut Text, index: usize, row: &Row, y: f32) {
         let s = |value| self.px(value);
         let theme = &self.theme;
+        if row.toggle {
+            let area = rect(s(8.0), y + s(2.0), self.width() as f32 - s(16.0), s(39.0));
+            if self.hover == Some((index, Part::Icon)) {
+                canvas.round(area, s(6.0), theme.hover);
+            }
+            text.draw(
+                canvas,
+                row.glyph,
+                Face::Glyph,
+                theme.fg,
+                rect(s(14.0), y + s(4.0), s(24.0), s(35.0)),
+                StringAlignmentCenter,
+                0,
+            );
+            text.draw(
+                canvas,
+                &row.title,
+                Face::Text,
+                theme.fg,
+                rect(s(50.0), y + s(6.0), self.width() as f32 - s(130.0), s(31.0)),
+                StringAlignmentNear,
+                0,
+            );
+            let track = rect(self.width() as f32 - s(57.0), y + s(11.0), s(40.0), s(21.0));
+            canvas.pill(track, if row.muted { theme.track } else { theme.accent });
+            let x = track.X + if row.muted { s(3.0) } else { s(22.0) };
+            canvas.ellipse(rect(x, track.Y + s(3.0), s(15.0), s(15.0)), theme.thumb);
+            return;
+        }
         let icon = self.icon_rect(y);
         if row.default {
             canvas.pill(

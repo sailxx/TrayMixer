@@ -49,6 +49,8 @@ use crate::{
 
 const CLASS: PCWSTR = w!("TrayMixer.Rust.Window");
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0);
+const DIM_CLASS: PCWSTR = w!("TrayMixer.ExtraDim");
+const EXTRA_DIM_KEY: &str = "blue:extra-dim";
 const EX_STYLE: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0);
 const TRAY: u32 = WM_APP + 3;
 const OPEN: u32 = WM_APP + 4;
@@ -93,6 +95,18 @@ pub fn run() -> Result<()> {
             hInstance: instance,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             lpszClassName: CLASS,
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 {
+            return Err(Error::from_thread());
+        }
+    }
+    unsafe {
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(dim_window_proc),
+            hInstance: instance,
+            hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
+            lpszClassName: DIM_CLASS,
             ..Default::default()
         };
         if RegisterClassW(&class) == 0 {
@@ -242,6 +256,7 @@ enum Target {
     Audio(Control),
     Display(Display),
     Gamma(GammaControl),
+    ExtraDim,
 }
 
 enum Work {
@@ -256,6 +271,7 @@ struct App {
     tray: TrayIcon,
     audio: Audio,
     displays: DisplayService,
+    extra_dim: Option<OwnedWindow>,
     settings: Settings,
     taskbar_message: u32,
     popup: Option<Popup>,
@@ -292,6 +308,7 @@ impl App {
             tray: TrayIcon::new(window)?,
             audio: Audio::new(window)?,
             displays: DisplayService::new(window),
+            extra_dim: None,
             settings: Settings::load(),
             taskbar_message: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
             popup: None,
@@ -324,6 +341,72 @@ impl App {
         app.register_shortcut();
         app.update_battery_timer();
         Ok(app)
+    }
+
+    fn set_extra_dim(&mut self, enabled: bool) -> Result<()> {
+        if !enabled {
+            self.extra_dim = None;
+            return Ok(());
+        }
+        if self.extra_dim.is_none() {
+            let instance = HINSTANCE(unsafe { GetModuleHandleW(None)? }.0);
+            let overlay = OwnedWindow(unsafe {
+                CreateWindowExW(
+                    WS_EX_LAYERED
+                        | WS_EX_TRANSPARENT
+                        | WS_EX_NOACTIVATE
+                        | WS_EX_TOOLWINDOW
+                        | WS_EX_TOPMOST,
+                    DIM_CLASS,
+                    PCWSTR::null(),
+                    WS_POPUP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    None,
+                    Some(instance),
+                    None,
+                )?
+            });
+            // Black at 60% opacity, independent of the monitor's gamma ramp.
+            unsafe { SetLayeredWindowAttributes(overlay.0, COLORREF(0), 153, LWA_ALPHA)? };
+            self.extra_dim = Some(overlay);
+        }
+        if let Err(error) = self.position_extra_dim() {
+            self.extra_dim = None;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn position_extra_dim(&self) -> Result<()> {
+        let Some(overlay) = &self.extra_dim else {
+            return Ok(());
+        };
+        unsafe {
+            SetWindowPos(
+                overlay.0,
+                Some(HWND_TOPMOST),
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+                GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN),
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )?;
+            // Keep the mixer controls readable and accessible above the overlay.
+            SetWindowPos(
+                self.window,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )?;
+        }
+        Ok(())
     }
 
     fn register_shortcut(&mut self) {
@@ -368,6 +451,9 @@ impl App {
             return Ok(());
         }
         let point = cursor();
+        if self.extra_dim.is_some() {
+            self.position_extra_dim()?;
+        }
         unsafe {
             SetWindowPos(
                 self.window,
@@ -622,6 +708,7 @@ impl App {
                     glyph: data.glyph,
                     icon_path: data.icon_path,
                     default: data.default,
+                    toggle: false,
                     can_mute: true,
                     can_default: matches!(data.control, Control::Device { .. }),
                     level,
@@ -655,6 +742,7 @@ impl App {
                 icon_path: None,
                 default: false,
                 can_default: false,
+                toggle: false,
                 can_mute: false,
                 level: display.percent(),
                 muted: false,
@@ -703,12 +791,44 @@ impl App {
                 icon_path: None,
                 default: false,
                 can_default: false,
+                toggle: false,
                 can_mute: true,
                 level,
                 muted: !on,
                 battery: None,
             }));
             targets.push(Some(Target::Gamma(control)));
+        }
+        let label = self.text("Extra dim", "Сверхзатемнение");
+        let alias = self.settings.row_name(EXTRA_DIM_KEY, String::new());
+        names.push((
+            EXTRA_DIM_KEY.into(),
+            label.into(),
+            self.text("Brightness", "Яркость").into(),
+            alias.clone(),
+        ));
+        if !self.settings.hidden.contains_key(EXTRA_DIM_KEY) {
+            if !started {
+                separator(&mut entries, &mut targets);
+            }
+            entries.push(Entry::Row(Row {
+                key: EXTRA_DIM_KEY.into(),
+                title: if alias.is_empty() {
+                    label.into()
+                } else {
+                    alias
+                },
+                glyph: "\u{ec8a}",
+                icon_path: None,
+                default: false,
+                can_default: false,
+                can_mute: true,
+                toggle: true,
+                level: 0,
+                muted: self.extra_dim.is_none(),
+                battery: None,
+            }));
+            targets.push(Some(Target::ExtraDim));
         }
         self.names = names;
         self.targets = targets;
@@ -772,6 +892,7 @@ impl App {
                 }
             }
             Target::Display(display) => self.displays.set_brightness(display, level),
+            Target::ExtraDim => return Ok(()),
             Target::Gamma(channel) => {
                 self.displays.set_gamma(*channel, level);
                 if unmute {
@@ -804,11 +925,16 @@ impl App {
         };
         match part {
             Part::Icon => {
+                if matches!(self.targets[index], Some(Target::ExtraDim)) {
+                    self.set_extra_dim(self.extra_dim.is_none())?;
+                    self.refresh();
+                    return Ok(());
+                }
                 if let Some(Entry::Row(row)) = popup.entries.get_mut(index) {
                     match self.targets[index].as_ref().unwrap() {
                         Target::Audio(control) => control.toggle_mute()?,
                         Target::Gamma(channel) => self.displays.set_gamma_on(*channel, row.muted),
-                        Target::Display(_) => {}
+                        Target::Display(_) | Target::ExtraDim => {}
                     }
                     row.muted = !row.muted;
                 }
@@ -998,7 +1124,10 @@ impl App {
         if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0
             || x < popup.side_margin()
             || x >= popup.width() - popup.side_margin()
-            || matches!(entry, Some(Entry::Media))
+            || matches!(
+                entry,
+                Some(Entry::Media | Entry::Row(Row { toggle: true, .. }))
+            )
         {
             self.scroll(-delta.signum() * popup.scroll_step());
         } else if let (Some(i), Some(Entry::Row(row))) = (index, entry) {
@@ -1381,6 +1510,9 @@ impl App {
                         self.settings.hidden.remove(&key);
                         return Err(error);
                     }
+                    if key == EXTRA_DIM_KEY {
+                        self.set_extra_dim(false)?;
+                    }
                     self.refresh();
                 }
             }
@@ -1624,6 +1756,15 @@ fn cursor() -> POINT {
     point
 }
 
+unsafe extern "system" fn dim_window_proc(
+    window: HWND,
+    message: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
+    unsafe { DefWindowProcW(window, message, w, l) }
+}
+
 unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if message == WM_NCCALCSIZE && w.0 != 0 {
         return LRESULT(0);
@@ -1752,9 +1893,10 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
             }
             WM_DISPLAYCHANGE => {
                 app.displays.invalidate();
+                let result = app.position_extra_dim();
                 app.wallpaper.clear();
                 app.query_placement();
-                Ok(())
+                result
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => {
                 app.blur_main =
