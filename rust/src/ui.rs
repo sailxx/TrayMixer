@@ -840,16 +840,13 @@ impl App {
         if popup.drag.is_some() || popup.seek.is_some() {
             return;
         }
-        let previous = popup.content_height();
         let entries = self.build_rows();
         let popup = self.popup.as_mut().unwrap();
         if popup.entries == entries {
             return;
         }
         popup.replace_entries(entries);
-        if previous != popup.content_height() && unsafe { IsWindowVisible(self.window) }.as_bool() {
-            let _ = self.place();
-        }
+        // Keep the window stationary while it is open; new rows remain reachable by scrolling.
         self.scroll(0);
         self.invalidate();
     }

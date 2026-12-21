@@ -64,7 +64,10 @@ jobs:
           @(
             '## Windows 11 x64'
             ''
-            '- Added an independent Extra dim switch for stronger screen dimming. It works together with the existing brightness and blue-light controls and resets on exit.'
+            '### Исправления / Bug fixes'
+            ''
+            '- Исправлен скачок окна при добавлении и удалении устройств или других элементов. Новые элементы доступны прокруткой.'
+            '- Fixed the mixer window jumping when devices or other items are added or removed. New items remain accessible by scrolling.'
             ''
             '### SHA-256'
             ''
