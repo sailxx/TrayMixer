@@ -50,6 +50,10 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: traymixer-windows-release
@@ -61,20 +65,21 @@ jobs:
             if ((Get-Content "$file.sha256" -Raw) -cne "$hash  $file") { throw "Checksum mismatch for $file" }
             "$hash  $file"
           }
-          @(
+          $notesFile = "source/assets/releases/$env:GITHUB_REF_NAME.md"
+          $notes = if (Test-Path -LiteralPath $notesFile) {
+            (Get-Content -LiteralPath $notesFile -Raw -Encoding utf8).TrimEnd()
+          } else {
             '## Windows 11 x64'
-            ''
-            '### Исправления / Bug fixes'
-            ''
-            '- Исправлен скачок окна при добавлении и удалении устройств или других элементов. Новые элементы доступны прокруткой.'
-            '- Fixed the mixer window jumping when devices or other items are added or removed. New items remain accessible by scrolling.'
+          }
+          @(
+            $notes
             ''
             '### SHA-256'
             ''
             '```text'
             $checksums
             '```'
-          ) | Set-Content release-notes.md
+          ) | Set-Content release-notes.md -Encoding utf8
       - name: Attest Windows binaries
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -86,4 +91,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create --verify-tag --title "TrayMixer $env:TAG" --notes-file release-notes.md --repo "$env:GITHUB_REPOSITORY" -- "$env:TAG" TrayMixer-Setup.exe TrayMixer-Setup.exe.sha256 TrayMixer.exe TrayMixer.exe.sha256
+        run: gh release create --verify-tag --latest --title "TrayMixer $env:TAG" --notes-file release-notes.md --repo "$env:GITHUB_REPOSITORY" -- "$env:TAG" TrayMixer-Setup.exe TrayMixer-Setup.exe.sha256 TrayMixer.exe TrayMixer.exe.sha256
