@@ -2248,8 +2248,8 @@ impl App {
                         self.set_extra_dim(false)?;
                     }
                     self.refresh();
-                } else if id == 2 {
-                    if let Some(control) = self.popup.as_ref().and_then(|popup| {
+                } else if id == 2
+                    && let Some(control) = self.popup.as_ref().and_then(|popup| {
                         popup
                             .entries
                             .iter()
@@ -2262,10 +2262,10 @@ impl App {
                                 }
                                 _ => None,
                             })
-                    }) {
-                        control.make_default()?;
-                        self.refresh();
-                    }
+                    })
+                {
+                    control.make_default()?;
+                    self.refresh();
                 }
             }
             Some(MenuContext::Tray(hidden_keys)) => match id {
@@ -2755,11 +2755,11 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
             }
             WM_MOUSELEAVE => {
                 app.clear_tooltip();
-                if let Some(popup) = &mut app.popup {
-                    if popup.set_hover(None) {
-                        app.sync_motion_timer();
-                        app.invalidate();
-                    }
+                if let Some(popup) = &mut app.popup
+                    && popup.set_hover(None)
+                {
+                    app.sync_motion_timer();
+                    app.invalidate();
                 }
                 Ok(())
             }
