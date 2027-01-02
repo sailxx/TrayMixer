@@ -24,7 +24,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Windows フライアウト、出力およびアプリの音量、ディスプレイ コントロール、およびローカル設定を備えた TrayMixer バナー">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windowsインストーラーをダウンロードする"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux パッケージをダウンロード"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="ポータブル Windows 実行可能ファイルをダウンロードする"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="リリースノートを読む"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windowsインストーラーをダウンロードする"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux パッケージをダウンロード"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="ポータブル Windows 実行可能ファイルをダウンロードする"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="リリースノートを読む"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windowsは丸みを帯びたフライアウトを採用しています。 Linux 
 
 ### Windows 11・x64・v3.0.2
 
-1. ダウンロード [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) オフライン インストーラーの場合、または [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) アプリを直接実行します。
+1. ダウンロード [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) オフライン インストーラーの場合、または [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) アプリを直接実行します。
 2. [セットアップ] で、英語またはロシア語、インストール フォルダー、サインイン時に TrayMixer を起動するかどうかを選択します。アプリのインターフェースは英語です。セットアップにより、デスクトップと [スタート] メニューのショートカットが作成されます。
 3. 通知領域の TrayMixer アイコンをクリックしてミキサーを開きます。
 
 設定と自動起動の選択を維持したまま、セットアップを再度実行して更新または再インストールします。 Windowsからアプリを削除する **インストールされているアプリ**.
 
-リリースは署名されていないため、Windows では SmartScreen 警告が表示される場合があります。ファイルの SHA -256 と [Windows リリースノート](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+リリースは署名されていないため、Windows では SmartScreen 警告が表示される場合があります。ファイルの SHA -256 と [Windows リリースノート](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 アプリを起動せずに無人インストールするには、次を実行します。 `TrayMixer-Setup.exe /S /NOLAUNCH` インストーラーフォルダーから。オプションのスイッチには以下が含まれます `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` そして `/LAUNCH`。無人で削除するには、次を実行します。 `Uninstall.exe /uninstall /S` インストールフォルダーから (デフォルトでは `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-ダウンロードを確認するには、次を使用します `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` PowerShellと比較してください。 [Windows リリースノート](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), または使用します `sha256sum <filename>` Linuxと比較してください [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+ダウンロードを確認するには、次を使用します `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` PowerShellと比較してください。 [Windows リリースノート](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), または使用します `sha256sum <filename>` Linuxと比較してください [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer は環境設定をローカルに保存します。 Linux は、設定された PulseAudio または PipeWire-Pulse サーバーに音声コマンドを送信します。を参照してください。 [プライバシーポリシー](PRIVACY.md) そして [セキュリティポリシー](SECURITY.md)。再現可能なバグの場合は、バージョン、 OS 、デスクトップ、および影響を受けるハードウェアを含めてください。 [GitHub問題](https://github.com/sailxx/TrayMixer/issues).
 

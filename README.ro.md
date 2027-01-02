@@ -24,7 +24,7 @@ Opriți un joc în timp ce vă păstrați apelul audibil, comutați între difuz
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Banner TrayMixer cu afișajul Windows, volum de ieșire și aplicație, comenzi de afișare și preferințe locale">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Descărcați programul de instalare Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Descărcați pachetele Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Descărcați executabilul portabil Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Citiți notele de lansare"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Descărcați programul de instalare Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Descărcați pachetele Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Descărcați executabilul portabil Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Citiți notele de lansare"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows folosește un derulant rotunjit. Linux urmează culorile deschise, înch
 
 ### Windows 11 · x64 · v3.0.2
 
-1. Descărcați [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) pentru un program de instalare offline sau [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) pentru a rula aplicația direct.
+1. Descărcați [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) pentru un program de instalare offline sau [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) pentru a rula aplicația direct.
 2. În Configurare, alegeți engleză sau rusă, folderul de instalare și dacă să porniți TrayMixer la conectare. Interfața aplicației este în engleză. Configurarea creează comenzi rapide pentru desktop și meniul Start.
 3. Faceți clic pe pictograma TrayMixer din zona de notificare pentru a deschide mixerul.
 
 Rulați din nou Setup pentru a actualiza sau a reinstala, păstrând preferințele și opțiunea de pornire automată. Eliminați aplicația prin Windows **Aplicații instalate**.
 
-Versiunile sunt nesemnate, așa că Windows poate afișa un avertisment SmartScreen. Comparați fișierul SHA -256 cu fișierul [Note de lansare Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Versiunile sunt nesemnate, așa că Windows poate afișa un avertisment SmartScreen. Comparați fișierul SHA -256 cu fișierul [Note de lansare Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 Pentru o instalare nesupravegheată fără a lansa aplicația, rulați `TrayMixer-Setup.exe /S /NOLAUNCH` din folderul de instalare. Întrerupătoarele opționale includ `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` şi `/LAUNCH`. Pentru îndepărtarea nesupravegheată, alergați `Uninstall.exe /uninstall /S` din folderul de instalare, care este implicit `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Pentru a verifica o descărcare, utilizați `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` în PowerShell și comparați cu [Note de lansare Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), sau utilizați `sha256sum <filename>` pe Linux și comparați cu [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Pentru a verifica o descărcare, utilizați `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` în PowerShell și comparați cu [Note de lansare Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), sau utilizați `sha256sum <filename>` pe Linux și comparați cu [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer stochează preferințele local. Linux trimite comenzi audio către serverul dvs. configurat PulseAudio sau PipeWire-Pulse. Vezi [Politica de confidențialitate](PRIVACY.md) şi [politica de securitate](SECURITY.md). Pentru o eroare reproductibilă, includeți versiunea, OS, desktop și hardware-ul afectat într-un [Problema GitHub](https://github.com/sailxx/TrayMixer/issues).
 

@@ -24,7 +24,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Windows 플라이아웃, 출력 및 앱 볼륨, 디스플레이 제어 및 로컬 기본 설정이 포함된 TrayMixer 배너">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windows 설치 프로그램 다운로드"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux 패키지 다운로드"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="휴대용 Windows 실행 파일 다운로드"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="릴리스 노트 읽기"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windows 설치 프로그램 다운로드"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux 패키지 다운로드"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="휴대용 Windows 실행 파일 다운로드"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="릴리스 노트 읽기"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows는 둥근 플라이아웃을 사용합니다. Linux는 GNOME 밝은 색�
 
 ### Windows 11 · x64 · v3.0.2
 
-1. 다운로드 [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) 오프라인 설치 프로그램의 경우 또는 [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) 앱을 직접 실행하려면
+1. 다운로드 [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) 오프라인 설치 프로그램의 경우 또는 [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) 앱을 직접 실행하려면
 2. 설정에서 영어 또는 러시아어, 설치 폴더 및 로그인 시 TrayMixer 시작 여부를 선택합니다. 앱 인터페이스는 영어로 되어 있습니다. 설치 프로그램은 바탕 화면 및 시작 메뉴 바로 가기를 만듭니다.
 3. 알림 영역에서 TrayMixer 아이콘을 클릭하여 믹서를 엽니다.
 
 기본 설정과 자동 시작 선택을 유지하면서 업데이트하거나 다시 설치하려면 설치 프로그램을 다시 실행하세요. Windows를 통해 앱 제거 **설치된 앱**.
 
-릴리스가 서명되지 않았으므로 Windows에서 SmartScreen 경고가 표시될 수 있습니다. 파일의 SHA -256을 [Windows 릴리스 노트](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+릴리스가 서명되지 않았으므로 Windows에서 SmartScreen 경고가 표시될 수 있습니다. 파일의 SHA -256을 [Windows 릴리스 노트](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 앱을 실행하지 않고 무인 설치를 하려면 다음을 실행하세요. `TrayMixer-Setup.exe /S /NOLAUNCH` 설치 프로그램 폴더에서. 옵션 스위치에는 다음이 포함됩니다. `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` 그리고 `/LAUNCH`. 무인 제거를 위해서는 다음을 실행하십시오. `Uninstall.exe /uninstall /S` 기본적으로 설치 폴더에서 `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-다운로드를 확인하려면 다음을 사용하세요. `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` PowerShell에서 비교하고 [Windows 릴리스 노트](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), 또는 사용 `sha256sum <filename>` Linux에서 다음과 비교 [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+다운로드를 확인하려면 다음을 사용하세요. `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` PowerShell에서 비교하고 [Windows 릴리스 노트](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), 또는 사용 `sha256sum <filename>` Linux에서 다음과 비교 [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer는 기본 설정을 로컬에 저장합니다. Linux는 구성된 PulseAudio 또는 PipeWire-Pulse 서버에 오디오 명령을 보냅니다. 참조 [개인 정보 보호 정책](PRIVACY.md) 그리고 [보안 정책](SECURITY.md). 재현 가능한 버그의 경우 OS 버전, 데스크톱 및 영향을 받는 하드웨어를 [GitHub 문제](https://github.com/sailxx/TrayMixer/issues).
 

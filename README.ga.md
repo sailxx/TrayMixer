@@ -24,7 +24,7 @@ Cas síos cluiche agus do ghlao a choinneáil inchloiste, athraigh idir cainteoi
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Meirge TrayMixer leis an eitilt Windows, toirt aschuir agus aipeanna, rialuithe taispeána agus roghanna áitiúla">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Íoslódáil an suiteálaí Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Íoslódáil bileog eolais Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Íoslódáil an Windows inrite iniompartha"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Léigh na nótaí scaoileadh"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Íoslódáil an suiteálaí Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Íoslódáil bileog eolais Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Íoslódáil an Windows inrite iniompartha"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Léigh na nótaí scaoileadh"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Cliceáil ar chlé ar an deilbhín tráidire Windows chun an meascthóir a thais
 
 ### Windows 11 · x64 · v3.0.2
 
-1. Íosluchtaigh [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) le haghaidh suiteálaí as líne nó [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) chun an app a rith go díreach.
+1. Íosluchtaigh [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) le haghaidh suiteálaí as líne nó [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) chun an app a rith go díreach.
 2. Sa Socrú, roghnaigh Béarla nó Rúisis, an fillteán suiteála agus cibé acu an dtosóidh tú TrayMixer ag síniú isteach. Tá comhéadan an aip i mBéarla. Cruthaíonn an socrú aicearraí roghchlár deisce agus Tosaigh.
 3. Cliceáil ar an deilbhín TrayMixer sa limistéar fógra chun an meascthóir a oscailt.
 
 Rith an Socrú arís chun nuashonrú nó athshuiteáil a dhéanamh agus na sainroghanna agus an rogha uath-thosaithe á gcoinneáil agat. Bain an app trí Windows **Aipeanna suiteáilte**.
 
-Tá na heisiúintí gan síniú, mar sin féadfaidh Windows rabhadh SmartScreen a thaispeáint. Déan comparáid idir SHA -256 an chomhaid leis an [Nótaí scaoileadh Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Tá na heisiúintí gan síniú, mar sin féadfaidh Windows rabhadh SmartScreen a thaispeáint. Déan comparáid idir SHA -256 an chomhaid leis an [Nótaí scaoileadh Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 Chun suiteáil gan duine a dhéanamh gan an aip a sheoladh, rith `TrayMixer-Setup.exe /S /NOLAUNCH` ón bhfillteán suiteálaí. Áirítear lasca roghnacha `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` agus `/LAUNCH`. Chun é a bhaint gan duine, rith `Uninstall.exe /uninstall /S` ón bhfillteán suiteála, a réamhshocrú go `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Chun íoslódáil a fhíorú, bain úsáid as `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` i PowerShell agus i gcomparáid leis an [Nótaí scaoileadh Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), nó úsáid `sha256sum <filename>` ar Linux agus cuir i gcomparáid le [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Chun íoslódáil a fhíorú, bain úsáid as `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` i PowerShell agus i gcomparáid leis an [Nótaí scaoileadh Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), nó úsáid `sha256sum <filename>` ar Linux agus cuir i gcomparáid le [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 Stórálann TrayMixer roghanna go háitiúil. Seolann Linux orduithe fuaime chuig do fhreastalaí cumraithe PulseAudio nó PipeWire-Pulse. Féach ar an [polasaí príobháideachta](PRIVACY.md) agus [polasaí slándála](SECURITY.md). Le haghaidh fabht in-atáirgthe, cuir an leagan, OS , deasc agus crua-earraí lena mbaineann san áireamh i [GitHub eisiúint](https://github.com/sailxx/TrayMixer/issues).
 

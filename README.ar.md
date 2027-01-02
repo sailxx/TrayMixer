@@ -24,7 +24,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="لافتة TrayMixer مع القائمة المنبثقة Windows والمخرجات وحجم التطبيق وعناصر التحكم في العرض والتفضيلات المحلية">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="قم بتنزيل برنامج التثبيت Windows"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="تنزيل حزم Linux"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="قم بتنزيل الملف القابل للتنفيذ Windows المحمول"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="اقرأ ملاحظات الإصدار"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="قم بتنزيل برنامج التثبيت Windows"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="تنزيل حزم Linux"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="قم بتنزيل الملف القابل للتنفيذ Windows المحمول"></a>&nbsp;&nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="اقرأ ملاحظات الإصدار"></a>
 
 </div>
 
@@ -74,13 +74,13 @@
 
 ### Windows 11 · x64 · v3.0.2
 
-1. تحميل [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) للمثبت دون اتصال أو [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) لتشغيل التطبيق مباشرة.
+1. تحميل [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) للمثبت دون اتصال أو [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) لتشغيل التطبيق مباشرة.
 2. في الإعداد، اختر اللغة الإنجليزية أو الروسية، ومجلد التثبيت وما إذا كنت تريد بدء تشغيل TrayMixer عند تسجيل الدخول. واجهة التطبيق باللغة الإنجليزية. يقوم برنامج الإعداد بإنشاء اختصارات لسطح المكتب وقائمة ابدأ.
 3. انقر فوق أيقونة TrayMixer في منطقة الإعلام لفتح الخلاط.
 
 قم بتشغيل برنامج الإعداد مرة أخرى للتحديث أو إعادة التثبيت مع الاحتفاظ بالتفضيلات واختيار التشغيل التلقائي. قم بإزالة التطبيق من خلال Windows **التطبيقات المثبتة**.
 
-الإصدارات غير موقعة، لذلك قد يعرض Windows تحذير SmartScreen. قارن الملف SHA -256 مع الملف [ملاحظات الإصدار Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+الإصدارات غير موقعة، لذلك قد يعرض Windows تحذير SmartScreen. قارن الملف SHA -256 مع الملف [ملاحظات الإصدار Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 للتثبيت غير المراقب دون تشغيل التطبيق، قم بتشغيل `TrayMixer-Setup.exe /S /NOLAUNCH` من مجلد المثبت. تتضمن المفاتيح الاختيارية `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` و `/LAUNCH`. من أجل الإزالة غير المراقبة، قم بتشغيل `Uninstall.exe /uninstall /S` من مجلد التثبيت، والذي هو افتراضيا `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-للتحقق من التنزيل، استخدم `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` في PowerShell ومقارنتها مع [ملاحظات الإصدار Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), أو الاستخدام `sha256sum <filename>` على Linux ومقارنتها [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+للتحقق من التنزيل، استخدم `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` في PowerShell ومقارنتها مع [ملاحظات الإصدار Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), أو الاستخدام `sha256sum <filename>` على Linux ومقارنتها [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 يقوم TrayMixer بتخزين التفضيلات محليًا. يرسل Linux أوامر صوتية إلى خادم PulseAudio أو PipeWire-Pulse الذي تم تكوينه. انظر [سياسة الخصوصية](PRIVACY.md) و [السياسة الأمنية](SECURITY.md). بالنسبة إلى الخطأ القابل للتكرار، قم بتضمين الإصدار OS وسطح المكتب والأجهزة المتأثرة في ملف [مشكلة GitHub](https://github.com/sailxx/TrayMixer/issues).
 

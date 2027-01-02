@@ -24,7 +24,7 @@ Abbassa un gioco mantenendo la chiamata udibile, passa dagli altoparlanti alle c
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Banner TrayMixer con il riquadro a comparsa Windows, volume dell&#x27;output e dell&#x27;app, controlli del display e preferenze locali">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Scarica il programma di installazione Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Scarica i pacchetti Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Scarica l&#x27;eseguibile portatile Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Leggi le note di rilascio"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Scarica il programma di installazione Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Scarica i pacchetti Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Scarica l&#x27;eseguibile portatile Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Leggi le note di rilascio"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows utilizza un riquadro a comparsa arrotondato. Linux segue i colori chiari
 
 ### Windows11 · x64 · v3.0.2
 
-1. Scaricamento [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) per un programma di installazione offline o [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) per eseguire direttamente l'app.
+1. Scaricamento [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) per un programma di installazione offline o [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) per eseguire direttamente l'app.
 2. In Configurazione, scegli inglese o russo, la cartella di installazione e se avviare TrayMixer all'accesso. L'interfaccia dell'app è in inglese. Il programma di installazione crea collegamenti sul desktop e nel menu Start.
 3. Fare clic sull'icona TrayMixer nell'area di notifica per aprire il mixer.
 
 Eseguire nuovamente il programma di installazione per aggiornare o reinstallare mantenendo le preferenze e la scelta dell'avvio automatico. Rimuovere l'app tramite Windows **App installate**.
 
-Le versioni non sono firmate, quindi Windows potrebbe mostrare un avviso SmartScreen. Confronta il file SHA -256 con il file [Note sulla versione Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Le versioni non sono firmate, quindi Windows potrebbe mostrare un avviso SmartScreen. Confronta il file SHA -256 con il file [Note sulla versione Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 Per un'installazione automatica senza avviare l'app, esegui `TrayMixer-Setup.exe /S /NOLAUNCH` dalla cartella di installazione. Gli interruttori opzionali includono `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` E `/LAUNCH`. Per la rimozione automatica, esegui `Uninstall.exe /uninstall /S` dalla cartella di installazione, che per impostazione predefinita è `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Per verificare un download, utilizzare `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` in PowerShell e confrontare con il [Note sulla versione Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), o utilizzare `sha256sum <filename>` su Linux e confrontare con [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Per verificare un download, utilizzare `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` in PowerShell e confrontare con il [Note sulla versione Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), o utilizzare `sha256sum <filename>` su Linux e confrontare con [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer memorizza le preferenze localmente. Linux invia comandi audio al server PulseAudio o PipeWire-Pulse configurato. Vedi il [politica sulla riservatezza](PRIVACY.md) E [politica di sicurezza](SECURITY.md). Per un bug riproducibile, includere la versione, OS, il desktop e l'hardware interessato in un file [Problema GitHub](https://github.com/sailxx/TrayMixer/issues).
 

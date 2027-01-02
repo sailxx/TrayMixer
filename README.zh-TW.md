@@ -24,7 +24,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="TrayMixer 橫幅，帶有 Windows 彈出按鈕、輸出和應用程式音量、顯示控制和本機首選項">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="下載Windows安裝程序"></a>&nbsp;;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="下載Linux包"></a>&nbsp;;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="下載便攜式 Windows 可執行文件"></a>&nbsp;;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="閱讀發行說明"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="下載Windows安裝程序"></a>&nbsp;;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="下載Linux包"></a>&nbsp;;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="下載便攜式 Windows 可執行文件"></a>&nbsp;;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="閱讀發行說明"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows 使用圓形彈出式按鈕。 Linux 沿用 GNOME 淺色、深色和強�
 
 ### Windows 11·x64·v3.0.2
 
-1. 下載 [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) 對於離線安裝程式或 [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) 直接運行應用程式。
+1. 下載 [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) 對於離線安裝程式或 [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) 直接運行應用程式。
 2. 在安裝程式中，選擇英語或俄語、安裝資料夾以及是否在登入時啟動 TrayMixer。該應用程式介面是英文的。安裝程式建立桌面和「開始」功能表捷徑。
 3. 點擊通知區域中的 TrayMixer 圖示以開啟混音器。
 
 再次執行安裝程式以更新或重新安裝，同時保留首選項和自動啟動選擇。透過Windows刪除應用程式 **已安裝的應用程式**.
 
-此版本未簽名，因此 Windows 可能會顯示 SmartScreen 警告。將檔案的 SHA -256 與 [Windows 發行說明](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+此版本未簽名，因此 Windows 可能會顯示 SmartScreen 警告。將檔案的 SHA -256 與 [Windows 發行說明](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 對於無需啟動應用程式的無人值守安裝，請執行 `TrayMixer-Setup.exe /S /NOLAUNCH` 從安裝程式資料夾。可選開關包括 `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` 和 `/LAUNCH`。對於無人值守刪除，請執行 `Uninstall.exe /uninstall /S` 從安裝資料夾中，預設為 `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-若要驗證下載，請使用 `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` 在PowerShell中並與 [Windows 發行說明](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), 或使用 `sha256sum <filename>` 在 Linux 上並與 [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+若要驗證下載，請使用 `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` 在PowerShell中並與 [Windows 發行說明](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), 或使用 `sha256sum <filename>` 在 Linux 上並與 [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer 在本機儲存首選項。 Linux 將音訊指令傳送到您設定的 PulseAudio 或 PipeWire-Pulse 伺服器。請參閱 [隱私權政策](PRIVACY.md) 和 [安全政策](SECURITY.md)。對於可重現的錯誤，請將版本、 OS 、桌面和受影響的硬體包含在 [GitHub問題](https://github.com/sailxx/TrayMixer/issues).
 

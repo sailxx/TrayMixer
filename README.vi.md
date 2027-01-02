@@ -24,7 +24,7 @@ Tắt trò chơi trong khi vẫn duy trì âm thanh cuộc gọi của bạn, ch
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Biểu ngữ TrayMixer với hộp thả xuống Windows, đầu ra và âm lượng ứng dụng, điều khiển hiển thị và tùy chọn cục bộ">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Tải xuống trình cài đặt Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Tải xuống các gói Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Tải xuống tệp thực thi Windows di động"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Đọc ghi chú phát hành"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Tải xuống trình cài đặt Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Tải xuống các gói Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Tải xuống tệp thực thi Windows di động"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Đọc ghi chú phát hành"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows sử dụng flyout tròn. Linux theo các màu sáng, tối và nhấn c
 
 ### Windows 11 · x64 · v3.0.2
 
-1. Tải xuống [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) đối với trình cài đặt ngoại tuyến hoặc [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) để chạy ứng dụng trực tiếp.
+1. Tải xuống [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) đối với trình cài đặt ngoại tuyến hoặc [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) để chạy ứng dụng trực tiếp.
 2. Trong Cài đặt, chọn tiếng Anh hoặc tiếng Nga, thư mục cài đặt và có khởi động TrayMixer khi đăng nhập hay không. Giao diện ứng dụng bằng tiếng Anh. Thiết lập tạo các phím tắt trên màn hình nền và menu Bắt đầu.
 3. Nhấp vào biểu tượng TrayMixer trong vùng thông báo để mở máy trộn.
 
 Chạy lại Thiết lập để cập nhật hoặc cài đặt lại trong khi vẫn giữ các tùy chọn và lựa chọn tự khởi động. Xóa ứng dụng thông qua Windows **Ứng dụng đã cài đặt**.
 
-Các bản phát hành không được ký tên nên Windows có thể hiển thị cảnh báo SmartScreen. So sánh SHA -256 của tệp với [Ghi chú phát hành Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Các bản phát hành không được ký tên nên Windows có thể hiển thị cảnh báo SmartScreen. So sánh SHA -256 của tệp với [Ghi chú phát hành Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 Để cài đặt không giám sát mà không khởi chạy ứng dụng, hãy chạy `TrayMixer-Setup.exe /S /NOLAUNCH` từ thư mục cài đặt. Công tắc tùy chọn bao gồm `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` Và `/LAUNCH`. Để loại bỏ không cần giám sát, hãy chạy `Uninstall.exe /uninstall /S` từ thư mục cài đặt, mặc định là `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Để xác minh tải xuống, hãy sử dụng `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` trong PowerShell và so sánh với [Ghi chú phát hành Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), hoặc sử dụng `sha256sum <filename>` trên Linux và so sánh với [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Để xác minh tải xuống, hãy sử dụng `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` trong PowerShell và so sánh với [Ghi chú phát hành Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), hoặc sử dụng `sha256sum <filename>` trên Linux và so sánh với [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer lưu trữ tùy chọn cục bộ. Linux gửi lệnh âm thanh đến máy chủ PulseAudio hoặc PipeWire-Pulse đã định cấu hình của bạn. Xem [chính sách bảo mật](PRIVACY.md) Và [chính sách bảo mật](SECURITY.md). Đối với lỗi có thể tái diễn, hãy bao gồm phiên bản, OS, máy tính để bàn và phần cứng bị ảnh hưởng trong một [Sự cố GitHub](https://github.com/sailxx/TrayMixer/issues).
 

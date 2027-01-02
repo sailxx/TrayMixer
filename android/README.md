@@ -2,7 +2,7 @@
 
 Пульт для Windows-версии TrayMixer. Регулирует общую громкость текущего устройства вывода, отключает звук и меняет яркость каждого экрана, который поддерживает управление через WMI или DDC/CI. В приложении и в шторке Android доступны название трека, исполнитель, воспроизведение, предыдущий и следующий трек, а также перемотка. Доступность кнопок зависит от медиаплеера Windows.
 
-[Скачать Android Beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1) · [TrayMixer для Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.3.0)
+[Скачать Android Beta](https://github.com/sailxx/TrayMixer/releases/tag/android-v1.0.0-beta.1) · [TrayMixer для Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0)
 
 ## Подключение
 

@@ -24,7 +24,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Windows فلائی آؤٹ، آؤٹ پٹ اور ایپ والیوم، ڈسپلے کنٹرولز اور مقامی ترجیحات کے ساتھ TrayMixer بینر">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windows انسٹالر ڈاؤن لوڈ کریں۔"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux پیکجز ڈاؤن لوڈ کریں۔"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="پورٹیبل Windows ایگزیکیوٹیبل ڈاؤن لوڈ کریں۔"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="رہائی کے نوٹ پڑھیں"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windows انسٹالر ڈاؤن لوڈ کریں۔"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux پیکجز ڈاؤن لوڈ کریں۔"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="پورٹیبل Windows ایگزیکیوٹیبل ڈاؤن لوڈ کریں۔"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="رہائی کے نوٹ پڑھیں"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows ایک گول فلائی آؤٹ استعمال کرتا ہے۔ Linux GNO
 
 ### Windows 11 · x64 · v3.0.2
 
-1. ڈاؤن لوڈ کریں۔ [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) ایک آف لائن انسٹالر کے لیے یا [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) ایپ کو براہ راست چلانے کے لیے۔
+1. ڈاؤن لوڈ کریں۔ [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) ایک آف لائن انسٹالر کے لیے یا [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) ایپ کو براہ راست چلانے کے لیے۔
 2. سیٹ اپ میں، انگریزی یا روسی، انسٹال فولڈر کا انتخاب کریں اور آیا سائن ان کرتے وقت TrayMixer شروع کرنا ہے۔ ایپ کا انٹرفیس انگریزی میں ہے۔ سیٹ اپ ڈیسک ٹاپ اور اسٹارٹ مینو شارٹ کٹ بناتا ہے۔
 3. مکسر کھولنے کے لیے نوٹیفکیشن ایریا میں TrayMixer آئیکن پر کلک کریں۔
 
 ترجیحات اور آٹو سٹارٹ انتخاب کو برقرار رکھتے ہوئے اپ ڈیٹ یا دوبارہ انسٹال کرنے کے لیے دوبارہ سیٹ اپ چلائیں۔ Windows کے ذریعے ایپ کو ہٹا دیں۔ **انسٹال کردہ ایپس**.
 
-ریلیز غیر دستخط شدہ ہیں، لہذا Windows اسمارٹ اسکرین وارننگ دکھا سکتا ہے۔ فائل کا SHA -256 کے ساتھ موازنہ کریں۔ [Windows ریلیز نوٹ](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+ریلیز غیر دستخط شدہ ہیں، لہذا Windows اسمارٹ اسکرین وارننگ دکھا سکتا ہے۔ فائل کا SHA -256 کے ساتھ موازنہ کریں۔ [Windows ریلیز نوٹ](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 ایپ کو لانچ کیے بغیر کسی غیر توجہ شدہ انسٹال کے لیے، چلائیں۔ `TrayMixer-Setup.exe /S /NOLAUNCH` انسٹالر فولڈر سے۔ اختیاری سوئچز شامل ہیں۔ `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` اور `/LAUNCH`. بغیر توجہ ہٹانے کے لیے، چلائیں۔ `Uninstall.exe /uninstall /S` انسٹالیشن فولڈر سے، جو پہلے سے طے شدہ ہے۔ `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-ڈاؤن لوڈ کی تصدیق کرنے کے لیے، استعمال کریں۔ `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` PowerShell میں اور اس کے ساتھ موازنہ کریں۔ [Windows ریلیز نوٹ](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), یا استعمال کریں `sha256sum <filename>` Linux پر اور اس کے ساتھ موازنہ کریں۔ [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+ڈاؤن لوڈ کی تصدیق کرنے کے لیے، استعمال کریں۔ `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` PowerShell میں اور اس کے ساتھ موازنہ کریں۔ [Windows ریلیز نوٹ](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), یا استعمال کریں `sha256sum <filename>` Linux پر اور اس کے ساتھ موازنہ کریں۔ [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer ترجیحات کو مقامی طور پر اسٹور کرتا ہے۔ Linux آپ کے ترتیب شدہ PulseAudio یا PipeWire-Pulse سرور کو آڈیو کمانڈ بھیجتا ہے۔ دیکھیں [رازداری کی پالیسی](PRIVACY.md) اور [سیکورٹی پالیسی](SECURITY.md). دوبارہ پیدا کرنے کے قابل بگ کے لیے، ورژن، OS، ڈیسک ٹاپ اور متاثرہ ہارڈ ویئر کو شامل کریں [GitHub مسئلہ](https://github.com/sailxx/TrayMixer/issues).
 

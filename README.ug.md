@@ -24,7 +24,7 @@
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="TrayMixer بايرىقى Windows ئۇچۇش ، چىقىرىش ۋە ئەپ مىقدارى ، كۆرسىتىش كونتروللۇقى ۋە يەرلىك مايىللىق قاتارلىقلار.">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windows قاچىلاش پروگراممىسىنى چۈشۈرۈڭ"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux بوغچىسىنى چۈشۈرۈڭ"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="ئېلىپ يۈرۈشكە ئەپلىك Windows نى چۈشۈرۈڭ"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="قويۇپ بېرىش خاتىرىسىنى ئوقۇڭ"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Windows قاچىلاش پروگراممىسىنى چۈشۈرۈڭ"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Linux بوغچىسىنى چۈشۈرۈڭ"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="ئېلىپ يۈرۈشكە ئەپلىك Windows نى چۈشۈرۈڭ"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="قويۇپ بېرىش خاتىرىسىنى ئوقۇڭ"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows يۇمىلاق شەكىللىك ئۇچۇش يولىنى ئىشلىتىد
 
 ### Windows 11 · x64 · v3.0.2
 
-1. چۈشۈرۈش [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) تورسىز قاچىلىغۇچ ياكى [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) ئەپنى بىۋاسىتە ئىجرا قىلىش.
+1. چۈشۈرۈش [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) تورسىز قاچىلىغۇچ ياكى [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) ئەپنى بىۋاسىتە ئىجرا قىلىش.
 2. تەڭشەشتە ، قاچىلاش قىسقۇچى ۋە تىزىملىتىپ كىرىشتە TrayMixer نى قوزغىتىش ياكى باشلىماسلىقنى تاللاڭ. ئەپ كۆرۈنمە يۈزى ئىنگلىزچە. تەڭشەش ئۈستەلئۈستى ۋە باشلاش تىزىملىكى تېزلەتمىسى قۇرىدۇ.
 3. ئارىلاشتۇرغۇچنى ئېچىش ئۈچۈن ئۇقتۇرۇش رايونىدىكى TrayMixer سىنبەلگىسىنى چېكىڭ.
 
 تەڭشەكلەرنى قايتا قوزغىتىپ ، مايىللىق ۋە ئاپتوماتىك تاللاشنى ساقلاش جەريانىدا يېڭىلاش ياكى قايتا قاچىلاش. Windows ئارقىلىق ئەپنى ئۆچۈرۈڭ **قاچىلانغان ئەپلەر**.
 
-تارقىتىلمىغان ، شۇڭا Windows بەلكىم SmartScreen ئاگاھلاندۇرۇشى كۆرسىتىشى مۇمكىن. ھۆججەتنىڭ SHA -256 بىلەن سېلىشتۇرۇڭ [Windows ئېلان قىلىش خاتىرىسى](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+تارقىتىلمىغان ، شۇڭا Windows بەلكىم SmartScreen ئاگاھلاندۇرۇشى كۆرسىتىشى مۇمكىن. ھۆججەتنىڭ SHA -256 بىلەن سېلىشتۇرۇڭ [Windows ئېلان قىلىش خاتىرىسى](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 ئەپنى ئاچماي تۇرۇپ قاچىلىمىغان قاچىلاش ئۈچۈن ئىجرا قىلىڭ `TrayMixer-Setup.exe /S /NOLAUNCH` قاچىلاش مۇندەرىجىسىدىن. ئىختىيارى ئالماشتۇرغۇچ ئۆز ئىچىگە ئالىدۇ `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` ۋە `/LAUNCH`. ئېھتىياتسىزلىقتىن ئېلىۋېتىش ئۈچۈن ئىجرا قىلىڭ `Uninstall.exe /uninstall /S` قاچىلاش مۇندەرىجىسىدىن `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-چۈشۈرۈشنى دەلىللەش ئۈچۈن ئىشلىتىڭ `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` بىلەن PowerShell بىلەن سېلىشتۇرۇڭ [Windows ئېلان قىلىش خاتىرىسى](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), ياكى ئىشلىتىش `sha256sum <filename>` Linux بىلەن سېلىشتۇرۇڭ [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+چۈشۈرۈشنى دەلىللەش ئۈچۈن ئىشلىتىڭ `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` بىلەن PowerShell بىلەن سېلىشتۇرۇڭ [Windows ئېلان قىلىش خاتىرىسى](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), ياكى ئىشلىتىش `sha256sum <filename>` Linux بىلەن سېلىشتۇرۇڭ [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer يەرلىكتىكى مايىللىقنى ساقلايدۇ. Linux سەپلەنگەن PulseAudio ياكى PipeWire-Pulse مۇلازىمېتىرىڭىزغا ئاۋازلىق بۇيرۇق ئەۋەتىدۇ. قاراڭ [مەخپىيەتلىك تۈزۈمى](PRIVACY.md) ۋە [بىخەتەرلىك سىياسىتى](SECURITY.md). كۆپەيتكىلى بولىدىغان كەمتۈك ئۈچۈن ، نەشرىدىكى OS ، ئۈستەل يۈزى ۋە تەسىرگە ئۇچرىغان قاتتىق دېتاللارنى ئۆز ئىچىگە ئالىدۇ [GitHub مەسىلىسى](https://github.com/sailxx/TrayMixer/issues).
 

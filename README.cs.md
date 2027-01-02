@@ -24,7 +24,7 @@ Vypněte hru a nechte hovor slyšet, přepínejte mezi reproduktory a sluchátky
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Banner TrayMixer s plovoucím panelem Windows, výstupem a hlasitostí aplikace, ovládacími prvky zobrazení a místními preferencemi">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Stáhněte si instalační program Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Stáhněte si balíčky Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Stáhněte si přenosný spustitelný soubor Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Přečtěte si poznámky k vydání"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Stáhněte si instalační program Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Stáhněte si balíčky Linux"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Stáhněte si přenosný spustitelný soubor Windows"></a>&nbsp; &nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Přečtěte si poznámky k vydání"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows používá zaoblený plovoucí panel. Linux následuje světlé, tmavé 
 
 ### Windows 11 · x64 · v3.0.2
 
-1. Stáhnout [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) pro offline instalátor popř [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) pro přímé spuštění aplikace.
+1. Stáhnout [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) pro offline instalátor popř [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) pro přímé spuštění aplikace.
 2. V nastavení vyberte angličtinu nebo ruštinu, instalační složku a zda se má při přihlášení spustit TrayMixer. Rozhraní aplikace je v angličtině. Instalační program vytvoří zástupce na ploše a v nabídce Start.
 3. Klepnutím na ikonu TrayMixer v oznamovací oblasti otevřete mixér.
 
 Spusťte instalační program znovu a aktualizujte nebo přeinstalujte při zachování předvoleb a volby automatického spuštění. Odeberte aplikaci prostřednictvím Windows **Nainstalované aplikace**.
 
-Vydání nejsou podepsaná, takže Windows může zobrazovat varování SmartScreen. Porovnejte soubor SHA -256 s [Poznámky k vydání Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Vydání nejsou podepsaná, takže Windows může zobrazovat varování SmartScreen. Porovnejte soubor SHA -256 s [Poznámky k vydání Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 Pro bezobslužnou instalaci bez spuštění aplikace spusťte `TrayMixer-Setup.exe /S /NOLAUNCH` ze složky instalačního programu. Mezi volitelné spínače patří `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` a `/LAUNCH`. Pro bezobslužné odstranění spusťte `Uninstall.exe /uninstall /S` z instalační složky, která je výchozí `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Chcete-li ověřit stahování, použijte `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` v PowerShell a porovnejte s [Poznámky k vydání Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), nebo použít `sha256sum <filename>` na Linux a porovnejte s [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Chcete-li ověřit stahování, použijte `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` v PowerShell a porovnejte s [Poznámky k vydání Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), nebo použít `sha256sum <filename>` na Linux a porovnejte s [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer ukládá preference lokálně. Linux odesílá zvukové příkazy na váš nakonfigurovaný server PulseAudio nebo PipeWire-Pulse. Viz [zásady ochrany osobních údajů](PRIVACY.md) a [bezpečnostní politiku](SECURITY.md). Pro reprodukovatelnou chybu zahrňte verzi, OS , desktop a dotčený hardware do a [Problém GitHub](https://github.com/sailxx/TrayMixer/issues).
 

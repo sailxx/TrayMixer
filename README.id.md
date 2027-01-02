@@ -24,7 +24,7 @@ Matikan game sambil tetap membuat panggilan Anda tetap terdengar, beralih antara
 
 <img src="assets/readme/hero-en.svg" width="100%" alt="Spanduk TrayMixer dengan flyout Windows, output dan volume aplikasi, kontrol tampilan, dan preferensi lokal">
 
-<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Unduh penginstal Windows"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Unduh paket Linux"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Unduh Windows portabel yang dapat dieksekusi"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Baca catatan rilis"></a>
+<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe"><img src="assets/readme/btn-windows-en.svg" height="52" alt="Unduh penginstal Windows"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/tag/linux-v3.1.1"><img src="assets/readme/btn-linux-en.svg" height="52" alt="Unduh paket Linux"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe"><img src="assets/readme/btn-portable-en.svg" height="52" alt="Unduh Windows portabel yang dapat dieksekusi"></a>&nbsp; & nbsp;<a href="https://github.com/sailxx/TrayMixer/releases"><img src="assets/readme/btn-new-en.svg" height="52" alt="Baca catatan rilis"></a>
 
 </div>
 
@@ -74,13 +74,13 @@ Windows menggunakan flyout bulat. Linux mengikuti warna terang, gelap, dan aksen
 
 ### Windows 11 · x64 · v3.0.2
 
-1. Unduh [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer-Setup.exe) untuk penginstal offline atau [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v3.0.2/TrayMixer.exe) untuk menjalankan aplikasi secara langsung.
+1. Unduh [**TrayMixer-Setup.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer-Setup.exe) untuk penginstal offline atau [**TrayMixer.exe**](https://github.com/sailxx/TrayMixer/releases/download/v4.0.0/TrayMixer.exe) untuk menjalankan aplikasi secara langsung.
 2. Di Pengaturan, pilih Bahasa Inggris atau Rusia, folder instalasi dan apakah akan memulai TrayMixer saat masuk. Antarmuka aplikasi dalam bahasa Inggris. Pengaturan membuat pintasan desktop dan menu Mulai.
 3. Klik ikon TrayMixer di area notifikasi untuk membuka mixer.
 
 Jalankan Pengaturan lagi untuk memperbarui atau menginstal ulang sambil mempertahankan preferensi dan pilihan mulai otomatis. Hapus aplikasi melalui Windows **Aplikasi yang diinstal**.
 
-Rilis ini tidak ditandatangani, jadi Windows mungkin menampilkan peringatan SmartScreen. Bandingkan file SHA -256 dengan [Catatan rilis Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2).
+Rilis ini tidak ditandatangani, jadi Windows mungkin menampilkan peringatan SmartScreen. Bandingkan file SHA -256 dengan [Catatan rilis Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0).
 
 Untuk instalasi tanpa pengawasan tanpa meluncurkan aplikasi, jalankan `TrayMixer-Setup.exe /S /NOLAUNCH` dari folder penginstal. Sakelar opsional termasuk `/DIR="C:\path\TrayMixer"`, `/NOAUTOSTART` Dan `/LAUNCH`. Untuk penghapusan tanpa pengawasan, jalankan `Uninstall.exe /uninstall /S` dari folder instalasi, yang defaultnya adalah `%LOCALAPPDATA%\TrayMixer`.
 
@@ -140,7 +140,7 @@ npm ci
 node build.mjs --showcase
 ```
 
-Untuk memverifikasi unduhan, gunakan `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` di PowerShell dan bandingkan dengan [Catatan rilis Windows](https://github.com/sailxx/TrayMixer/releases/tag/v3.0.2), atau gunakan `sha256sum <filename>` pada Linux dan bandingkan dengan [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
+Untuk memverifikasi unduhan, gunakan `Get-FileHash .\TrayMixer-Setup.exe -Algorithm SHA256` di PowerShell dan bandingkan dengan [Catatan rilis Windows](https://github.com/sailxx/TrayMixer/releases/tag/v4.0.0), atau gunakan `sha256sum <filename>` pada Linux dan bandingkan dengan [SHA256SUMS](https://github.com/sailxx/TrayMixer/releases/download/linux-v3.1.1/SHA256SUMS).
 
 TrayMixer menyimpan preferensi secara lokal. Linux mengirimkan perintah audio ke server PulseAudio atau PipeWire-Pulse yang Anda konfigurasi. Lihat [kebijakan privasi](PRIVACY.md) Dan [kebijakan keamanan](SECURITY.md). Untuk bug yang dapat direproduksi, sertakan versi, OS, desktop, dan perangkat keras yang terpengaruh dalam a [Masalah GitHub](https://github.com/sailxx/TrayMixer/issues).
 
