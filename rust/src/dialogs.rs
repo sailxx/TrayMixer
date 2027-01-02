@@ -26,7 +26,9 @@ use windows::{
 use crate::{
     flyout::{self, Entry as MenuEntry, Placement},
     motion::{WINDOW_MOTION_TIMER, WindowMotion},
-    paint::{Canvas, Face, GdiPlus, Surface, SystemDpi, Text, Theme, WindowIcons, alpha, rect, s},
+    paint::{
+        Canvas, Face, GdiPlus, SOLID, Surface, SystemDpi, Text, Theme, WindowIcons, alpha, rect, s,
+    },
 };
 
 const CLASS: PCWSTR = w!("TrayMixer.Rust.SettingsDialog");
@@ -272,7 +274,13 @@ fn show(
     let _ = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut monitor_y) };
     let theme = Theme::load(false);
     let light = theme.light;
-    let base = if light { 0xfff8_f8f8 } else { 0xff20_2020 };
+    let base = if backdrop == SOLID {
+        theme.base(backdrop)
+    } else if light {
+        0xfff8_f8f8
+    } else {
+        0xff20_2020
+    };
     let field = if light { 0xffee_eeee } else { 0xff29_2929 };
     let client_width = s(dimensions.0, dpi) as i32;
     let client_height = s(dimensions.1, dpi) as i32;

@@ -44,6 +44,7 @@ const SCALE_TEXT: i32 = 3;
 pub const MICA: u32 = 2;
 pub const ACRYLIC: u32 = 3;
 pub const FROSTED: u32 = 100;
+pub const SOLID: u32 = 101;
 
 pub fn s(value: f32, dpi: u32) -> f32 {
     (value * (dpi as f32 / 96.0)).round_ties_even()
@@ -137,6 +138,8 @@ impl Theme {
 
     pub fn base(&self, backdrop: u32) -> u32 {
         match (self.light, backdrop) {
+            (true, SOLID) => 0xffffffff,
+            (false, SOLID) => 0xff000000,
             (true, ACRYLIC) => 0xfff9f9f9,
             (false, ACRYLIC) => 0xff262626,
             (false, FROSTED) => 0xff130c0c,
@@ -161,7 +164,11 @@ impl Theme {
         attribute(
             window,
             DWMWA_SYSTEMBACKDROP_TYPE,
-            if backdrop == FROSTED { 1 } else { backdrop },
+            if matches!(backdrop, FROSTED | SOLID) {
+                DWMSBT_NONE.0 as u32
+            } else {
+                backdrop
+            },
         );
         attribute(
             window,

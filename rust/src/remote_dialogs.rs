@@ -34,7 +34,7 @@ use windows::{
 use crate::{
     dialogs::{FooterButtonColors, draw_footer_button, footer_button_bounds},
     motion::{WINDOW_MOTION_TIMER, WindowMotion},
-    paint::{Face, GdiPlus, Surface, SystemDpi, Text, Theme, WindowIcons, rect, s},
+    paint::{Face, GdiPlus, SOLID, Surface, SystemDpi, Text, Theme, WindowIcons, rect, s},
 };
 
 use super::{PairingRequest, Remote};
@@ -108,7 +108,7 @@ struct Palette {
 }
 
 impl Palette {
-    fn load() -> Self {
+    fn load(backdrop: u32) -> Self {
         let theme = Theme::load(false);
         let mut contrast = HIGHCONTRASTW {
             cbSize: size_of::<HIGHCONTRASTW>() as u32,
@@ -151,7 +151,11 @@ impl Palette {
         let [_, r, g, b] = theme.accent.to_be_bytes();
         let luma = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114;
         Self {
-            base,
+            base: if backdrop == SOLID {
+                theme.base(backdrop)
+            } else {
+                base
+            },
             foreground,
             muted,
             card,
@@ -394,13 +398,27 @@ impl Drop for RemoteDialog {
 }
 
 impl RemoteDialog {
-    pub fn settings(owner: HWND, russian: bool, motion: bool, remote: &Remote) -> Result<Self> {
-        Self::new(owner, None, russian, motion, Body::Settings(remote.into()))
+    pub fn settings(
+        owner: HWND,
+        backdrop: u32,
+        russian: bool,
+        motion: bool,
+        remote: &Remote,
+    ) -> Result<Self> {
+        Self::new(
+            owner,
+            None,
+            backdrop,
+            russian,
+            motion,
+            Body::Settings(remote.into()),
+        )
     }
 
     pub fn pair(
         owner: HWND,
         parent: Option<&Self>,
+        backdrop: u32,
         russian: bool,
         motion: bool,
         request: &PairingRequest,
@@ -408,6 +426,7 @@ impl RemoteDialog {
         Self::new(
             owner,
             parent.map(|dialog| dialog.window),
+            backdrop,
             russian,
             motion,
             Body::Pair {
@@ -420,6 +439,7 @@ impl RemoteDialog {
     fn new(
         owner: HWND,
         parent: Option<HWND>,
+        backdrop: u32,
         russian: bool,
         motion: bool,
         body: Body,
@@ -433,7 +453,7 @@ impl RemoteDialog {
             owner,
             russian,
             dpi,
-            palette: Palette::load(),
+            palette: Palette::load(backdrop),
             body,
             surface: Surface::new(width, height)?,
             text: Text::new(dpi)?,

@@ -19,8 +19,8 @@ use windows::{
 use crate::{
     media::{MediaAction, MediaTrack},
     paint::{
-        self, ACRYLIC, Canvas, FROSTED, Face, Icon, Surface, Text, Theme, alpha, contains, opacity,
-        rect,
+        self, ACRYLIC, Canvas, FROSTED, Face, Icon, SOLID, Surface, Text, Theme, alpha, contains,
+        opacity, rect,
     },
 };
 
@@ -178,6 +178,7 @@ impl Popup {
         self.backdrop = backdrop;
         self.frosted_transparency = frosted_transparency;
         self.theme = Theme::load(backdrop == FROSTED);
+        self.timeline_background_rect = None;
         self.theme.apply(window, backdrop, frosted_transparency);
     }
 
@@ -494,7 +495,7 @@ impl Popup {
         let surface = self.surface.take().unwrap();
         let background = match self.backdrop {
             _ if opaque => self.theme.base(self.backdrop),
-            FROSTED => self.theme.base(FROSTED),
+            FROSTED | SOLID => self.theme.base(self.backdrop),
             ACRYLIC => self.theme.tint,
             _ => 0,
         };

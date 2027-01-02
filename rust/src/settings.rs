@@ -9,6 +9,8 @@ use windows::{
     core::{HSTRING, PCWSTR, Result, w},
 };
 
+use crate::paint::{ACRYLIC, FROSTED, MICA, SOLID};
+
 const CONFIG: PCWSTR = w!("Software\\TrayMixer");
 const RUST_CONFIG: PCWSTR = w!("Software\\TrayMixer\\Rust");
 const NAMES: PCWSTR = w!("Software\\TrayMixer\\SliderNames");
@@ -56,8 +58,8 @@ impl Settings {
             show_player: dword(CONFIG, w!("ShowPlayer")).unwrap_or(1) != 0,
             show_mixer_icons: dword(CONFIG, w!("ShowMixerIcons")).unwrap_or(1) != 0,
             backdrop: dword(CONFIG, w!("Backdrop"))
-                .filter(|value| matches!(value, 2 | 3 | 100))
-                .unwrap_or(2),
+                .filter(|value| matches!(*value, MICA | ACRYLIC | FROSTED | SOLID))
+                .unwrap_or(MICA),
             animations: dword(CONFIG, w!("Animations")).map(|value| value != 0),
         }
     }

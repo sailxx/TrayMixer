@@ -41,7 +41,7 @@ use crate::{
     frosted::{FrostedWallpaper, WALLPAPER_READY},
     media::{MediaAction, MediaTrack, WindowsMedia},
     motion::Tween,
-    paint::{self, ACRYLIC, ExtractedIcon, FROSTED, GdiPlus, MICA, Theme},
+    paint::{self, ACRYLIC, ExtractedIcon, FROSTED, GdiPlus, MICA, SOLID, Theme},
     popup::{DIM_KEY, EXTRA_DIM_KEY, Entry, MEDIA_BUTTONS, Part, Popup, Row},
     remote::{
         self, DialogEvent, PairingRequest, Remote, RemoteAudio, RemoteControls, RemoteDialog,
@@ -2091,6 +2091,8 @@ impl App {
                     MenuEntry::action(11, "Acrylic").with_check(self.settings.backdrop == ACRYLIC),
                     MenuEntry::action(12, self.text("Frosted Glass", "Матовое стекло"))
                         .with_check(self.settings.backdrop == FROSTED),
+                    MenuEntry::action(22, self.text("Solid", "Однотонная"))
+                        .with_check(self.settings.backdrop == SOLID),
                 ],
             ),
             MenuEntry::submenu(
@@ -2281,14 +2283,23 @@ impl App {
                 }
                 8 => self.slider_names()?,
                 9 => self.shortcut_dialog()?,
-                10..=12 => {
-                    let backdrop = [MICA, ACRYLIC, FROSTED][id - 10];
+                10..=12 | 22 => {
+                    let backdrop = match id {
+                        10 => MICA,
+                        11 => ACRYLIC,
+                        12 => FROSTED,
+                        _ => SOLID,
+                    };
                     self.settings.change_backdrop(backdrop)?;
                     self.blur_main = backdrop == FROSTED && crate::frosted::enabled(FROSTED);
                     if self.blur_main {
                         self.warm_wallpaper();
                     } else {
                         self.wallpaper.clear();
+                    }
+                    if let Some(popup) = &mut self.popup {
+                        popup.apply_theme(self.window, backdrop, self.blur_main);
+                        self.invalidate();
                     }
                 }
                 13 => {
@@ -2363,6 +2374,7 @@ impl App {
                     match RemoteDialog::pair(
                         self.window,
                         self.android_dialog.as_ref(),
+                        self.settings.backdrop,
                         self.settings.russian(),
                         self.motion_enabled,
                         &request,
@@ -2388,6 +2400,7 @@ impl App {
         } else if let Some(remote) = &self.remote {
             self.android_dialog = Some(RemoteDialog::settings(
                 self.window,
+                self.settings.backdrop,
                 self.settings.russian(),
                 self.motion_enabled,
                 remote,
