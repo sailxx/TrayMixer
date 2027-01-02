@@ -38,6 +38,7 @@ use crate::{
 
 pub const WALLPAPER_READY: u32 = WM_APP + 21;
 pub const RGB32: i32 = 0x0002_2009;
+pub const TINT: u32 = 0x2600_0000;
 
 pub fn enabled(backdrop: u32) -> bool {
     if !matches!(backdrop, FROSTED | ACRYLIC | MICA) {
@@ -70,27 +71,18 @@ pub fn enabled(backdrop: u32) -> bool {
     result.is_err() || contrast.flags & HIGH_CONTRAST_ON == 0
 }
 
-pub fn surface_tint(base: u32, backdrop: u32) -> u32 {
-    if backdrop == FROSTED {
-        return 0x2600_0000;
-    }
-    let alpha = if backdrop == MICA { 232 } else { 183 };
-    (alpha << 24) | (base & 0x00ff_ffff)
-}
-
 pub struct FrostedImage {
     pub width: i32,
     pub height: i32,
     pub pixels: Vec<u32>,
-    bounds: RECT,
     capture: RECT,
 }
 
 impl FrostedImage {
     pub fn source(&self, region: RectF) -> RectF {
         RectF {
-            X: ((self.bounds.left - self.capture.left) as f32 + region.X) / 2.0,
-            Y: ((self.bounds.top - self.capture.top) as f32 + region.Y) / 2.0,
+            X: (region.X - self.capture.left as f32) / 2.0,
+            Y: (region.Y - self.capture.top as f32) / 2.0,
             Width: region.Width / 2.0,
             Height: region.Height / 2.0,
         }
@@ -111,10 +103,19 @@ impl FrostedWallpaper {
     }
 
     pub fn prepare(&self, bounds: RECT, dpi: u32) -> Option<Arc<FrostedImage>> {
-        if bounds.right <= bounds.left || bounds.bottom <= bounds.top {
+        let monitor = unsafe { MonitorFromRect(&bounds, MONITOR_DEFAULTTONEAREST) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
             return None;
         }
-        let request = Request { bounds, dpi };
+        // Render once per monitor and sample the matching part for each surface.
+        let request = Request {
+            bounds: info.rcMonitor,
+            dpi,
+        };
         let mut work = self.shared.lock().unwrap();
         if work.request == Some(request) {
             return work.image.clone();
@@ -201,15 +202,7 @@ fn render(request: Request) -> Option<FrostedImage> {
     let desktop: IDesktopWallpaper =
         unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL).ok()? };
     let bounds = request.bounds;
-    let monitor = unsafe { MonitorFromRect(&bounds, MONITOR_DEFAULTTONEAREST) };
-    let mut monitor_info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !unsafe { GetMonitorInfoW(monitor, &mut monitor_info) }.as_bool() {
-        return None;
-    }
-    let mut screen = monitor_info.rcMonitor;
+    let mut screen = bounds;
     let color = unsafe { desktop.GetBackgroundColor().ok()? }.0;
     let background =
         u32::from_be_bytes([255, color as u8, (color >> 8) as u8, (color >> 16) as u8]);
@@ -268,7 +261,6 @@ fn render(request: Request) -> Option<FrostedImage> {
         width,
         height,
         pixels,
-        bounds,
         capture,
     })
 }

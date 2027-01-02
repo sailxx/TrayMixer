@@ -15,6 +15,8 @@ mod frosted;
 #[cfg(windows)]
 mod media;
 #[cfg(windows)]
+mod motion;
+#[cfg(windows)]
 mod paint;
 #[cfg(windows)]
 mod popup;

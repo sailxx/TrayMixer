@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     mem::size_of,
     sync::mpsc::{self, Receiver, Sender},
@@ -17,6 +17,7 @@ use windows::{
             Threading::CreateMutexW,
         },
         UI::{
+            Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
             Controls::{
                 TOOLTIPS_CLASSW, TTF_ABSOLUTE, TTF_TRACK, TTM_ADDTOOLW, TTM_SETTIPBKCOLOR,
                 TTM_SETTIPTEXTCOLOR, TTM_TRACKACTIVATE, TTM_TRACKPOSITION, TTS_NOPREFIX,
@@ -34,15 +35,17 @@ use windows::{
 use crate::{
     audio::{Audio, ComApartment, Control, DEVICES_CHANGED, MASTER_CHANGED},
     battery::{self, BatteryTray, Placement, WirelessCharge},
+    dialogs::{self, SettingsDialog},
     display::{DISPLAY_CHANGED, Display, DisplayService, GammaControl},
     flyout::{self, Entry as MenuEntry},
     frosted::{FrostedWallpaper, WALLPAPER_READY},
     media::{MediaAction, MediaTrack, WindowsMedia},
-    paint::{self, ACRYLIC, FROSTED, GdiPlus, MICA, Theme},
-    popup::{Entry, MEDIA_BUTTONS, Part, Popup, Row},
+    motion::Tween,
+    paint::{self, ACRYLIC, ExtractedIcon, FROSTED, GdiPlus, MICA, Theme},
+    popup::{DIM_KEY, EXTRA_DIM_KEY, Entry, MEDIA_BUTTONS, Part, Popup, Row},
     remote::{
-        self, Remote, RemoteAudio, RemoteControls, RemoteDisplay, RemoteEvent, RemoteMedia,
-        RemoteMediaAction, VolumeAction,
+        self, DialogEvent, PairingRequest, Remote, RemoteAudio, RemoteControls, RemoteDialog,
+        RemoteDisplay, RemoteEvent, RemoteMedia, RemoteMediaAction, VolumeAction,
     },
     settings::{self, Settings},
 };
@@ -50,7 +53,6 @@ use crate::{
 const CLASS: PCWSTR = w!("TrayMixer.Rust.Window");
 const STYLE: WINDOW_STYLE = WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0);
 const DIM_CLASS: PCWSTR = w!("TrayMixer.ExtraDim");
-const EXTRA_DIM_KEY: &str = "blue:extra-dim";
 const EX_STYLE: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0);
 const TRAY: u32 = WM_APP + 3;
 const OPEN: u32 = WM_APP + 4;
@@ -62,7 +64,41 @@ const BATTERY: usize = 3;
 const PLACEMENT: usize = 4;
 const TRAY_RETRY: usize = 5;
 const MEDIA_TIP: usize = 6;
+const TRAY_FOCUS: usize = 7;
+const MOTION: usize = 8;
+const RESIZE_MS: u64 = 200;
+const OPEN_MS: u64 = 160;
+const CLOSE_MS: u64 = 125;
+const TRAY_RELEASE_GRACE: Duration = Duration::from_millis(180);
 const HOTKEY_ID: i32 = 1;
+
+fn animations_enabled(preference: Option<bool>) -> bool {
+    let mut contrast = HIGHCONTRASTW {
+        cbSize: size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            contrast.cbSize,
+            Some(std::ptr::from_mut(&mut contrast).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+            && contrast.dwFlags.0 & HCF_HIGHCONTRASTON.0 == 0
+            && preference.unwrap_or_else(|| {
+                let mut enabled = 0_u32;
+                SystemParametersInfoW(
+                    SPI_GETCLIENTAREAANIMATION,
+                    0,
+                    Some(std::ptr::from_mut(&mut enabled).cast()),
+                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+                )
+                .is_ok()
+                    && enabled != 0
+            })
+    }
+}
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -91,6 +127,7 @@ pub fn run() -> Result<()> {
     let instance = HINSTANCE(unsafe { GetModuleHandleW(None)? }.0);
     unsafe {
         let class = WNDCLASSW {
+            style: CS_DBLCLKS,
             lpfnWndProc: Some(window_proc),
             hInstance: instance,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
@@ -129,7 +166,16 @@ pub fn run() -> Result<()> {
             None,
         )?
     });
-    let app = App::new(window.0)?;
+    let mut app = App::new(window.0)?;
+    if !open && let Ok(graphics) = GdiPlus::start() {
+        app.gdiplus = Some(graphics);
+        let dpi = unsafe { GetDpiForWindow(window.0) }.max(96);
+        let _ = std::thread::Builder::new()
+            .name("TrayMixer font warmup".into())
+            .spawn(move || {
+                let _ = paint::warm_popup_fonts(dpi);
+            });
+    }
     APP.with_borrow_mut(|state| *state = Some(app));
     if open {
         unsafe { PostMessageW(Some(window.0), OPEN, WPARAM(0), LPARAM(0))? };
@@ -139,14 +185,44 @@ pub fn run() -> Result<()> {
         match unsafe { GetMessageW(&mut message, None, 0, 0) }.0 {
             0 => break Ok(()),
             -1 => break Err(Error::from_thread()),
-            _ => unsafe {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
-            },
+            _ => {
+                if !translate_dialog_message(&message) {
+                    unsafe {
+                        let _ = TranslateMessage(&message);
+                        DispatchMessageW(&message);
+                    }
+                }
+            }
         }
     };
     drop(APP.with_borrow_mut(Option::take));
     result
+}
+
+fn translate_dialog_message(message: &MSG) -> bool {
+    if !(WM_KEYFIRST..=WM_KEYLAST).contains(&message.message) {
+        return false;
+    }
+    let root = unsafe { GetAncestor(message.hwnd, GA_ROOT) };
+    let dialog = APP.with_borrow(|app| {
+        let app = app.as_ref()?;
+        if app
+            .settings_dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.window == root && dialog.alive())
+        {
+            return Some(dialogs::translate_key as fn(HWND, &MSG) -> bool);
+        }
+        let is_remote = app
+            .android_pairing
+            .as_ref()
+            .map(|(dialog, _)| dialog)
+            .into_iter()
+            .chain(app.android_dialog.as_ref())
+            .any(|dialog| dialog.window() == root);
+        is_remote.then_some(RemoteDialog::translate_key)
+    });
+    dialog.is_some_and(|translate| translate(root, message))
 }
 
 pub fn show_error(message: &str) {
@@ -261,9 +337,71 @@ enum Target {
 
 enum Work {
     Media(u64, Option<MediaTrack>),
+    Icons(Vec<(String, Option<ExtractedIcon>)>),
     Headsets(HashMap<String, u8>),
     Wireless(HashMap<GUID, WirelessCharge>),
     Placement(Option<Placement>),
+    RemoteAddress(Option<std::net::Ipv4Addr>),
+    RemoteToggled(Remote),
+}
+
+struct TrayFocus {
+    icon: RECT,
+    keep_open: bool,
+    started_on_icon: bool,
+    released_at: Option<Instant>,
+}
+
+#[derive(Clone, Copy)]
+struct PopupPlacement {
+    work_left: i32,
+    work_width: i32,
+    horizontal_margin: i32,
+    from_left: bool,
+    edge: i32,
+    width: i32,
+    max_height: i32,
+    from_top: bool,
+    anchor_x: i32,
+}
+
+impl PopupPlacement {
+    fn left(self) -> i32 {
+        let space = self.work_width - self.width;
+        let inset = self.horizontal_margin.min(space);
+        self.work_left + if self.from_left { inset } else { space - inset }
+    }
+
+    fn bounds(self, height: i32) -> RECT {
+        let height = height.clamp(1, self.max_height);
+        let top = if self.from_top {
+            self.edge
+        } else {
+            self.edge - height
+        };
+        let left = self.left();
+        RECT {
+            left,
+            top,
+            right: left + self.width,
+            bottom: top + height,
+        }
+    }
+
+    fn presented(self, height: i32, opacity: u8) -> RECT {
+        let bounds = self.bounds(height);
+        let inset = 0.05 * (1.0 - f32::from(opacity) / 255.0);
+        let width_delta = (self.width as f32 * inset).round() as i32;
+        let height_delta = ((bounds.bottom - bounds.top) as f32 * inset).round() as i32;
+        let pivot = (self.anchor_x - bounds.left).clamp(0, self.width);
+        let left = bounds.left + (pivot as f32 * inset).round() as i32;
+        RECT {
+            left,
+            right: left + (self.width - width_delta).max(1),
+            top: bounds.top + if self.from_top { 0 } else { height_delta },
+            bottom: bounds.bottom - if self.from_top { height_delta } else { 0 },
+        }
+    }
 }
 
 struct App {
@@ -275,17 +413,30 @@ struct App {
     settings: Settings,
     taskbar_message: u32,
     popup: Option<Popup>,
+    closed_popup: Option<Popup>,
+    popup_placement: Option<PopupPlacement>,
+    popup_height: i32,
+    popup_bounds: Option<RECT>,
+    popup_dirty: Cell<bool>,
+    resize: Option<Tween>,
+    width_resize: Option<Tween>,
+    visibility: Option<Tween>,
+    opacity: u8,
+    motion_enabled: bool,
+    motion_timer: bool,
+    icons_pending: bool,
     gdiplus: Option<GdiPlus>,
     wallpaper: FrostedWallpaper,
     blur_main: bool,
     targets: Vec<Option<Target>>,
     names: Vec<(String, String, String, String)>,
     battery_tray: BatteryTray,
-    wireless: HashMap<GUID, WirelessCharge>,
+    battery_levels: HashMap<GUID, WirelessCharge>,
     placement: Option<Placement>,
     hotkey_registered: bool,
-    deactivated_by_tray: Option<Instant>,
-    tray_double_click: bool,
+    tray_focus: Option<TrayFocus>,
+    tray_bounds: Option<RECT>,
+    tray_double_click: Option<u32>,
     media_pressed: Option<MediaAction>,
     tooltip: Option<(OwnedWindow, Vec<u16>)>,
     media_track: Option<MediaTrack>,
@@ -298,31 +449,51 @@ struct App {
     battery_pending: bool,
     placement_pending: bool,
     remote: Option<Remote>,
+    android_pairing: Option<(RemoteDialog, PairingRequest)>,
+    android_dialog: Option<RemoteDialog>,
+    settings_dialog: Option<SettingsDialog>,
+    remote_address_pending: bool,
+    remote_reopen: bool,
     menu: Option<MenuContext>,
 }
 
 impl App {
     fn new(window: HWND) -> Result<Self> {
+        let settings = Settings::load();
+        let motion_enabled = animations_enabled(settings.animations);
         let mut app = Self {
             window,
             tray: TrayIcon::new(window)?,
             audio: Audio::new(window)?,
             displays: DisplayService::new(window),
             extra_dim: None,
-            settings: Settings::load(),
+            blur_main: settings.backdrop == FROSTED && crate::frosted::enabled(FROSTED),
+            settings,
             taskbar_message: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
             popup: None,
+            closed_popup: None,
+            popup_placement: None,
+            popup_height: 1,
+            popup_bounds: None,
+            popup_dirty: Cell::new(true),
+            resize: None,
+            width_resize: None,
+            visibility: None,
+            opacity: 255,
+            motion_enabled,
+            motion_timer: false,
+            icons_pending: false,
             gdiplus: None,
             wallpaper: FrostedWallpaper::new(window),
-            blur_main: false,
             targets: Vec::new(),
             names: Vec::new(),
             battery_tray: BatteryTray::new(window),
-            wireless: HashMap::new(),
+            battery_levels: HashMap::new(),
             placement: None,
             hotkey_registered: false,
-            deactivated_by_tray: None,
-            tray_double_click: false,
+            tray_focus: None,
+            tray_bounds: None,
+            tray_double_click: None,
             media_pressed: None,
             tooltip: None,
             media_track: None,
@@ -335,9 +506,15 @@ impl App {
             battery_pending: false,
             placement_pending: false,
             remote: Some(Remote::load(window)),
+            android_pairing: None,
+            android_dialog: None,
+            settings_dialog: None,
+            remote_address_pending: false,
+            remote_reopen: false,
             menu: None,
         };
         app.update_tray();
+        app.warm_wallpaper();
         app.register_shortcut();
         app.update_battery_timer();
         Ok(app)
@@ -433,23 +610,150 @@ impl App {
     }
 
     fn invalidate(&self) {
+        self.popup_dirty.set(true);
         let _ = unsafe { InvalidateRect(Some(self.window), None, false) };
+    }
+
+    fn sync_motion_timer(&mut self) {
+        let running = self.visibility.is_some()
+            || self.resize.is_some()
+            || self.width_resize.is_some()
+            || self.popup.as_ref().is_some_and(Popup::motion_pending);
+        if self.motion_timer != running {
+            self.motion_timer = running;
+            self.timer(MOTION, if running { 15 } else { 0 });
+        }
+    }
+
+    fn motion_frame(&mut self) {
+        self.update_visibility();
+        if let Some(resize) = &self.resize {
+            let now = Instant::now();
+            let height = resize.value(now).round() as i32;
+            if !resize.active(now) {
+                self.resize = None;
+            }
+            self.apply_popup_height(height);
+        }
+        if self
+            .width_resize
+            .as_ref()
+            .is_some_and(|resize| !resize.active(Instant::now()))
+        {
+            self.width_resize = None;
+        }
+        let _ = self.sync_popup_bounds();
+        if let Some(popup) = &mut self.popup
+            && popup.motion_pending()
+        {
+            popup.finish_motion_frames();
+            self.invalidate();
+        }
+        self.sync_motion_timer();
+    }
+
+    fn closing(&self) -> bool {
+        self.visibility
+            .as_ref()
+            .is_some_and(|fade| fade.target() == 0.0)
+    }
+
+    fn is_open(&self) -> bool {
+        self.popup.is_some() && !self.closing()
+    }
+
+    fn set_opacity(&mut self, opacity: u8, closing: bool) -> bool {
+        unsafe {
+            let current = GetWindowLongW(self.window, GWL_EXSTYLE) as u32;
+            let base = current & !(WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0);
+            let mut style = base;
+            if opacity < 255 {
+                style |= WS_EX_LAYERED.0;
+                if closing {
+                    style |= WS_EX_TRANSPARENT.0;
+                }
+            }
+            if current != style {
+                SetWindowLongW(self.window, GWL_EXSTYLE, style as i32);
+            }
+            if opacity < 255
+                && SetLayeredWindowAttributes(self.window, COLORREF(0), opacity, LWA_ALPHA).is_err()
+            {
+                SetWindowLongW(self.window, GWL_EXSTYLE, base as i32);
+                self.opacity = 255;
+                return false;
+            }
+        }
+        self.opacity = opacity;
+        true
+    }
+
+    fn fade_to(&mut self, target: u8) {
+        let from = self.opacity;
+        let closing = target == 0;
+        if !self.motion_enabled || from == target || !self.set_opacity(from.min(254), closing) {
+            self.visibility = None;
+            if closing {
+                self.finish_hide();
+            } else {
+                self.set_opacity(255, false);
+                let _ = self.sync_popup_bounds();
+            }
+        } else {
+            let duration = if closing { CLOSE_MS } else { OPEN_MS };
+            let duration = (duration * u64::from(from.abs_diff(target))).div_ceil(255);
+            self.visibility = Some(Tween::new(
+                Instant::now(),
+                f32::from(from),
+                f32::from(target),
+                duration,
+            ));
+        }
+        self.sync_motion_timer();
+    }
+
+    fn update_visibility(&mut self) {
+        let Some(fade) = &self.visibility else { return };
+        let now = Instant::now();
+        let closing = fade.target() == 0.0;
+        if self.motion_enabled && fade.active(now) {
+            let opacity = (fade.value(now).round() as u8).clamp(1, 254);
+            if self.set_opacity(opacity, closing) {
+                return;
+            }
+        }
+        self.visibility = None;
+        if closing {
+            self.finish_hide();
+        } else {
+            self.set_opacity(255, false);
+        }
     }
 
     fn invalidate_timeline(&self) {
         if let Some(popup) = &self.popup
             && popup.progress_changed()
         {
-            let _ =
-                unsafe { InvalidateRect(Some(self.window), Some(&popup.timeline_rect()), false) };
+            if self.opacity != 255 {
+                self.invalidate();
+            } else {
+                self.popup_dirty.set(true);
+                let _ = unsafe {
+                    InvalidateRect(Some(self.window), Some(&popup.timeline_rect()), false)
+                };
+            }
         }
     }
 
     fn open(&mut self) -> Result<()> {
         if self.popup.is_some() {
+            if self.closing() {
+                self.fade_to(255);
+            }
             let _ = unsafe { SetForegroundWindow(self.window) };
             return Ok(());
         }
+        self.tray_bounds = self.tray_icon_bounds().or(self.tray_bounds);
         let point = cursor();
         if self.extra_dim.is_some() {
             self.position_extra_dim()?;
@@ -466,14 +770,30 @@ impl App {
             )?;
         }
         let dpi = unsafe { GetDpiForWindow(self.window) }.max(96);
-        let graphics = GdiPlus::start()?;
-        let mut popup = Popup::new(dpi, self.settings.backdrop, self.settings.russian())?;
+        if self.gdiplus.is_none() {
+            self.gdiplus = Some(GdiPlus::start()?);
+        }
+        let russian = self.settings.russian();
+        let mut popup = if let Some(mut popup) = self.closed_popup.take() {
+            popup.prepare_open(dpi, russian)?;
+            popup
+        } else {
+            Popup::new(dpi, self.settings.backdrop, russian)?
+        };
+        popup.set_show_icons(self.settings.show_mixer_icons());
         self.blur_main = self.settings.backdrop == FROSTED && crate::frosted::enabled(FROSTED);
+        popup.set_motion(self.motion_enabled);
         popup.apply_theme(self.window, self.settings.backdrop, self.blur_main);
-        self.gdiplus = Some(graphics);
         self.popup = Some(popup);
         self.refresh();
-        self.place()?;
+        self.opacity = if self.motion_enabled { 48 } else { 255 };
+        if let Err(error) = self.place() {
+            self.finish_hide();
+            return Err(error);
+        }
+        if self.motion_enabled {
+            self.fade_to(255);
+        }
         unsafe {
             let _ = ShowWindow(self.window, SW_SHOW);
             let _ = SetForegroundWindow(self.window);
@@ -486,9 +806,32 @@ impl App {
     }
 
     fn hide(&mut self) {
+        if !self.is_open() {
+            return;
+        }
         flyout::close(self.window);
         self.menu = None;
-        let Some(popup) = self.popup.take() else {
+        self.clear_tray_focus();
+        self.clear_tooltip();
+        self.media_pressed = None;
+        if let Some(popup) = &mut self.popup {
+            popup.drag = None;
+            popup.seek = None;
+            if popup.set_hover(None) {
+                self.invalidate();
+            }
+        }
+        unsafe {
+            if GetCapture() == self.window {
+                let _ = ReleaseCapture();
+            }
+        }
+        self.fade_to(0);
+    }
+
+    fn finish_hide(&mut self) {
+        self.visibility = None;
+        let Some(mut popup) = self.popup.take() else {
             return;
         };
         self.epoch = self.epoch.wrapping_add(1);
@@ -499,19 +842,22 @@ impl App {
         self.names.clear();
         self.timer(REFRESH, 0);
         self.timer(TIMELINE, 0);
+        self.resize = None;
+        self.width_resize = None;
+        self.popup_placement = None;
+        self.popup_bounds = None;
+        self.popup_height = 1;
+        self.sync_motion_timer();
         self.clear_tooltip();
-        self.wallpaper.clear();
         unsafe {
             let _ = ShowWindow(self.window, SW_HIDE);
-            if GetCapture() == self.window {
-                let _ = ReleaseCapture();
-            }
         }
-        drop(popup);
-        self.gdiplus = None;
+        self.set_opacity(255, false);
+        popup.reset();
+        self.closed_popup = Some(popup);
     }
 
-    fn place(&self) -> Result<()> {
+    fn place(&mut self) -> Result<()> {
         let Some(popup) = &self.popup else {
             return Ok(());
         };
@@ -523,67 +869,183 @@ impl App {
         unsafe { GetMonitorInfoW(monitor, &mut info).ok()? };
         let work = info.rcWork;
         let margin = paint::s(12.0, unsafe { GetDpiForWindow(self.window) }.max(96)) as i32;
-        let width = popup.width().min(work.right - work.left);
-        let height = popup
-            .content_height()
-            .min((work.bottom - work.top - margin * 2).max(1));
-        let x = if work.left > info.rcMonitor.left {
-            work.left + margin
+        let work_width = work.right - work.left;
+        let width = popup.width().min(work_width);
+        let margin_y = margin.min((work.bottom - work.top - 1).max(0) / 2);
+        let from_top = work.top > info.rcMonitor.top;
+        let edge = if from_top {
+            work.top + margin_y
         } else {
-            work.right - width - margin
+            work.bottom - margin_y
         };
-        let y = if work.top > info.rcMonitor.top {
-            work.top + margin
+        let mut placement = PopupPlacement {
+            work_left: work.left,
+            work_width,
+            horizontal_margin: margin,
+            from_left: work.left > info.rcMonitor.left,
+            edge,
+            width,
+            max_height: (work.bottom - work.top - margin_y * 2).max(1),
+            from_top,
+            anchor_x: 0,
+        };
+        placement.anchor_x = self
+            .tray_bounds
+            .map_or(placement.left() + width / 2, |icon| {
+                icon.left + (icon.right - icon.left) / 2
+            });
+        let height = popup.content_height().clamp(1, placement.max_height);
+        self.set_popup_bounds(placement.presented(height, self.opacity))?;
+        self.popup_height = height;
+        self.popup_dirty.set(true);
+        self.resize = None;
+        self.width_resize = None;
+        self.popup_placement = Some(placement);
+        self.scroll(0);
+        Ok(())
+    }
+
+    fn resize_popup(&mut self) {
+        let (Some(popup), Some(placement)) = (&self.popup, self.popup_placement) else {
+            return;
+        };
+        let target = popup.content_height().clamp(1, placement.max_height);
+        if self.motion_enabled
+            && self
+                .resize
+                .as_ref()
+                .is_some_and(|resize| resize.target() == target as f32)
+        {
+            return;
+        }
+        let current = self.popup_height;
+        self.resize = None;
+        if self.motion_enabled && current != target {
+            self.resize = Some(Tween::new(
+                Instant::now(),
+                current as f32,
+                target as f32,
+                RESIZE_MS,
+            ));
         } else {
-            work.bottom - height - margin
+            self.apply_popup_height(target);
+            let _ = self.sync_popup_bounds();
+        }
+    }
+
+    fn apply_popup_height(&mut self, height: i32) {
+        if self.popup_height != height {
+            self.popup_height = height;
+            self.scroll(0);
+            self.invalidate();
+        }
+    }
+
+    fn resize_popup_width(&mut self) {
+        let (Some(popup), Some(placement)) = (&self.popup, &mut self.popup_placement) else {
+            return;
         };
-        unsafe {
-            SetWindowPos(
-                self.window,
-                None,
-                x.clamp(work.left, work.right - width),
-                y.max(work.top),
-                width,
-                height,
-                SWP_NOZORDER | SWP_NOACTIVATE,
+        let target = popup.width().min(placement.work_width);
+        if target != placement.width {
+            let now = Instant::now();
+            let current = self
+                .width_resize
+                .as_ref()
+                .map_or(placement.width as f32, |t| t.value(now));
+            let target_width = target as f32;
+            placement.width = target;
+            self.width_resize = self
+                .motion_enabled
+                .then(|| Tween::new(now, current, target_width, RESIZE_MS));
+        }
+        let _ = self.sync_popup_bounds();
+        self.sync_motion_timer();
+    }
+
+    fn set_popup_bounds(&mut self, bounds: RECT) -> Result<()> {
+        if self.popup_bounds != Some(bounds) {
+            unsafe {
+                SetWindowPos(
+                    self.window,
+                    None,
+                    bounds.left,
+                    bounds.top,
+                    bounds.right - bounds.left,
+                    bounds.bottom - bounds.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                )?;
+                let _ = InvalidateRect(Some(self.window), None, false);
+            }
+            self.popup_bounds = Some(bounds);
+        }
+        Ok(())
+    }
+
+    fn sync_popup_bounds(&mut self) -> Result<()> {
+        if let Some(mut placement) = self.popup_placement {
+            if let Some(resize) = &self.width_resize {
+                placement.width = resize.value(Instant::now()).round() as i32;
+            }
+            self.set_popup_bounds(placement.presented(self.popup_height, self.opacity))?;
+        }
+        Ok(())
+    }
+
+    fn logical_point(&self, x: i32, y: i32) -> (i32, i32) {
+        if let (Some(placement), Some(bounds)) = (self.popup_placement, self.popup_bounds) {
+            let width = (bounds.right - bounds.left).max(1);
+            let height = (bounds.bottom - bounds.top).max(1);
+            (
+                (x * placement.width).div_euclid(width),
+                (y * self.popup_height).div_euclid(height),
             )
+        } else {
+            (x, y)
         }
     }
 
     fn paint(&mut self, print: Option<HDC>) -> Result<()> {
-        let Some(popup) = &mut self.popup else {
+        let (Some(popup), Some(placement), Some(bounds)) =
+            (&mut self.popup, self.popup_placement, self.popup_bounds)
+        else {
             return Ok(());
         };
-        let mut bounds = RECT::default();
-        unsafe { GetClientRect(self.window, &mut bounds)? };
-        let image = if self.blur_main {
-            let mut screen = RECT::default();
-            let _ = unsafe { GetWindowRect(self.window, &mut screen) };
-            self.wallpaper
-                .prepare(screen, unsafe { GetDpiForWindow(self.window) })
-        } else {
-            None
-        };
+        let logical_size = (placement.width, self.popup_height);
+        let client_size = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+        let origin = placement.bounds(self.popup_height);
+        let image = self
+            .blur_main
+            .then(|| {
+                self.wallpaper
+                    .prepare(origin, unsafe { GetDpiForWindow(self.window) }.max(96))
+            })
+            .flatten();
+        let wallpaper = image.as_deref().map(|image| {
+            (
+                image,
+                POINT {
+                    x: origin.left,
+                    y: origin.top,
+                },
+            )
+        });
         if let Some(dc) = print {
-            return popup.paint(
-                dc,
-                bounds.right,
-                bounds.bottom,
-                true,
-                image.as_deref(),
-                None,
-            );
+            // Printing uses an opaque surface. Rebuild the layered surface on the next paint.
+            self.popup_dirty.set(true);
+            return popup.paint(dc, logical_size, client_size, true, wallpaper, None);
         }
         let mut ps = PAINTSTRUCT::default();
         let dc = unsafe { BeginPaint(self.window, &mut ps) };
-        let result = popup.paint(
-            dc,
-            bounds.right,
-            bounds.bottom,
-            false,
-            image.as_deref(),
-            Some(ps.rcPaint),
-        );
+        let result = if !self.popup_dirty.get()
+            && popup.present_cached(dc, self.popup_height, client_size)
+        {
+            Ok(())
+        } else {
+            let clip = (logical_size == client_size).then_some(ps.rcPaint);
+            let result = popup.paint(dc, logical_size, client_size, false, wallpaper, clip);
+            self.popup_dirty.set(result.is_err());
+            result
+        };
         let _ = unsafe { EndPaint(self.window, &ps) };
         result
     }
@@ -612,23 +1074,30 @@ impl App {
 
     fn tray_event(&mut self, message: u32) -> Result<()> {
         match message {
-            WM_LBUTTONDBLCLK | WM_MBUTTONDBLCLK | WM_RBUTTONDBLCLK => {
-                self.tray_double_click = true;
-            }
-            WM_LBUTTONUP | WM_MBUTTONUP | WM_RBUTTONUP
-                if std::mem::take(&mut self.tray_double_click) => {}
+            WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN => self.tray_double_click = None,
+            WM_LBUTTONDBLCLK => self.tray_double_click = Some(WM_LBUTTONUP),
+            WM_MBUTTONDBLCLK => self.tray_double_click = Some(WM_MBUTTONUP),
+            WM_RBUTTONDBLCLK => self.tray_double_click = Some(WM_RBUTTONUP),
             WM_LBUTTONUP => {
-                let already_closed = self
-                    .deactivated_by_tray
-                    .take()
-                    .is_some_and(|at| at.elapsed() < Duration::from_millis(300));
-                if self.popup.is_some() {
+                let double_click = self.tray_double_click == Some(WM_LBUTTONUP);
+                if double_click {
+                    self.tray_double_click = None;
+                }
+                if self.is_open() {
                     self.hide();
-                } else if !already_closed {
+                } else {
                     flyout::close(self.window);
-                    return self.open();
+                    self.open()?;
+                }
+                if double_click
+                    && self.is_open()
+                    && let Some(icon) = self.tray_icon_at_cursor()
+                {
+                    // Explorer can notify us of the double-click before it takes focus.
+                    self.track_tray_focus(icon, true);
                 }
             }
+            _ if self.tray_double_click == Some(message) => self.tray_double_click = None,
             WM_MBUTTONUP => {
                 flyout::close(self.window);
                 return self.audio.toggle_master();
@@ -670,8 +1139,12 @@ impl App {
                 });
             }
         }
-        let mut entries = vec![Entry::Media];
-        let mut targets = vec![None];
+        let mut entries = Vec::new();
+        let mut targets = Vec::new();
+        if self.settings.show_player() {
+            entries.push(Entry::Media);
+            targets.push(None);
+        }
         let mut names = Vec::new();
         for (index, group) in [devices, apps].into_iter().enumerate() {
             if index == 1 {
@@ -760,9 +1233,9 @@ impl App {
             ),
             (
                 GammaControl::Dim,
-                "blue:dim",
+                DIM_KEY,
                 self.text("Dimming", "Затемнение"),
-                "\u{ec8a}",
+                "",
             ),
         ] {
             let alias = self.settings.row_name(key, String::new());
@@ -818,7 +1291,7 @@ impl App {
                 } else {
                     alias
                 },
-                glyph: "\u{ec8a}",
+                glyph: "",
                 icon_path: None,
                 default: false,
                 can_default: false,
@@ -829,6 +1302,10 @@ impl App {
                 battery: None,
             }));
             targets.push(Some(Target::ExtraDim));
+        }
+        if matches!(entries.last(), Some(Entry::Separator)) {
+            entries.pop();
+            targets.pop();
         }
         self.names = names;
         self.targets = targets;
@@ -845,36 +1322,36 @@ impl App {
         if popup.entries == entries {
             return;
         }
-        popup.replace_entries(entries);
-        // Keep the window stationary while it is open; new rows remain reachable by scrolling.
+        let old_hover = popup.hover;
+        popup.update_entries(entries);
+        if old_hover.is_some() && popup.hover.is_none() {
+            self.clear_tooltip();
+        }
+        self.resize_popup();
         self.scroll(0);
+        self.sync_motion_timer();
         self.invalidate();
-    }
-
-    fn client_height(&self) -> i32 {
-        let mut rect = RECT::default();
-        let _ = unsafe { GetClientRect(self.window, &mut rect) };
-        rect.bottom.max(1)
+        self.request_icons();
     }
 
     fn scroll(&mut self, delta: i32) {
-        let height = self.client_height();
+        let height = self.popup_height;
         if let Some(popup) = &mut self.popup {
             let next = (popup.scroll + delta).clamp(0, (popup.content_height() - height).max(0));
             if popup.scroll != next {
                 popup.scroll = next;
-                popup.hover = None;
+                popup.set_hover(None);
                 self.invalidate();
+                self.sync_motion_timer();
             }
         }
     }
 
     fn value(&mut self, index: usize, level: u32) -> Result<()> {
-        let Some(Entry::Row(row)) = self
-            .popup
-            .as_mut()
-            .and_then(|popup| popup.entries.get_mut(index))
-        else {
+        let Some(popup) = &mut self.popup else {
+            return Ok(());
+        };
+        let Some(Entry::Row(row)) = popup.entries.get_mut(index) else {
             return Ok(());
         };
         if row.level == level {
@@ -897,46 +1374,45 @@ impl App {
                 }
             }
         }
-        if unmute {
-            row.muted = false;
-        }
         row.level = level;
+        if unmute {
+            popup.set_row_muted(index, false);
+            self.sync_motion_timer();
+        }
         self.invalidate();
         Ok(())
     }
 
-    fn down(&mut self, x: i32, y: i32) -> Result<()> {
+    fn down(&mut self, x: i32, y: i32, double_click: bool) -> Result<()> {
         self.clear_tooltip();
-        let height = self.client_height();
         let Some(popup) = &mut self.popup else {
             return Ok(());
         };
         popup.media_focus = None;
-        if x >= popup.width() - popup.width_scrollbar() && popup.content_height() > height {
-            let delta = y * (popup.content_height() - height) / height - popup.scroll;
-            self.scroll(delta);
-            return Ok(());
-        }
         let Some((index, part)) = popup.hit(x, y) else {
             return Ok(());
         };
         match part {
-            Part::Icon => {
+            Part::Toggle => {
                 if matches!(self.targets[index], Some(Target::ExtraDim)) {
                     self.set_extra_dim(self.extra_dim.is_none())?;
                     self.refresh();
                     return Ok(());
                 }
-                if let Some(Entry::Row(row)) = popup.entries.get_mut(index) {
+                if let Some(Entry::Row(row)) = popup.entries.get(index) {
+                    let muted = !row.muted;
                     match self.targets[index].as_ref().unwrap() {
                         Target::Audio(control) => control.toggle_mute()?,
                         Target::Gamma(channel) => self.displays.set_gamma_on(*channel, row.muted),
                         Target::Display(_) | Target::ExtraDim => {}
                     }
-                    row.muted = !row.muted;
+                    popup.set_row_muted(index, muted);
                 }
+                self.sync_motion_timer();
                 self.invalidate();
             }
+            // The first click may already have moved a different output into this row.
+            Part::Title if double_click => {}
             Part::Title => {
                 if let Some(Target::Audio(control)) = self.targets[index].as_ref() {
                     control.make_default()?;
@@ -971,8 +1447,8 @@ impl App {
             self.value(index, target)?;
         } else {
             let hover = popup.hit(x, y);
-            if popup.hover != hover {
-                popup.hover = hover;
+            if popup.set_hover(hover) {
+                self.sync_motion_timer();
                 self.invalidate();
                 self.clear_tooltip();
                 if matches!(hover, Some((_, Part::Media(_) | Part::Timeline))) {
@@ -1118,7 +1594,10 @@ impl App {
         }
         let index = popup.row_at(y);
         let entry = index.and_then(|i| popup.entries.get(i));
+        let overflow = popup.content_height() > self.popup_height;
+        let over_slider = matches!(popup.hit(x, y), Some((_, Part::Slider)));
         if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0
+            || (overflow && !over_slider)
             || x < popup.side_margin()
             || x >= popup.width() - popup.side_margin()
             || matches!(
@@ -1142,7 +1621,7 @@ impl App {
             return;
         }
         if matches!(VIRTUAL_KEY(key), VK_PRIOR | VK_NEXT) {
-            let height = self.client_height();
+            let height = self.popup_height;
             if let Some(popup) = &mut self.popup {
                 popup.media_focus = None;
             }
@@ -1201,8 +1680,13 @@ impl App {
 }
 
 fn separator(items: &mut Vec<Entry>, targets: &mut Vec<Option<Target>>) {
-    items.push(Entry::Separator);
-    targets.push(None);
+    if items
+        .last()
+        .is_some_and(|item| !matches!(item, Entry::Separator))
+    {
+        items.push(Entry::Separator);
+        targets.push(None);
+    }
 }
 
 impl App {
@@ -1219,13 +1703,59 @@ impl App {
         });
     }
 
+    fn request_icons(&mut self) {
+        if self.icons_pending {
+            return;
+        }
+        let Some(popup) = &self.popup else { return };
+        let paths = popup.pending_icons();
+        if paths.is_empty() {
+            return;
+        }
+        self.icons_pending = true;
+        self.spawn(move || {
+            Work::Icons(
+                paths
+                    .into_iter()
+                    .map(|path| {
+                        let icon = ExtractedIcon::extract(&path);
+                        (path, icon)
+                    })
+                    .collect(),
+            )
+        });
+    }
+
     fn request_media(&mut self) {
-        if self.popup.is_none() || self.media_pending {
+        if self.popup.is_none() || self.media_pending || !self.settings.show_player() {
             return;
         }
         let epoch = self.epoch;
         self.media_pending = true;
         self.spawn(move || Work::Media(epoch, WindowsMedia::new().read(false).unwrap_or_default()));
+    }
+
+    fn toggle_player(&mut self) -> Result<()> {
+        let show = !self.settings.show_player();
+        self.settings.set_show_player(show)?;
+        if !show {
+            self.epoch = self.epoch.wrapping_add(1);
+            self.media_pending = false;
+            self.pending_seek = None;
+            self.media_track = None;
+            self.media_pressed = None;
+            self.timer(TIMELINE, 0);
+            if let Some(popup) = &mut self.popup {
+                popup.track = None;
+                popup.media_focus = None;
+                if popup.seek.take().is_some() && unsafe { GetCapture() } == self.window {
+                    let _ = unsafe { ReleaseCapture() };
+                }
+            }
+        }
+        self.refresh();
+        self.request_media();
+        Ok(())
     }
 
     fn execute_media(&mut self, action: Option<MediaAction>, seek: Option<i64>) {
@@ -1255,12 +1785,13 @@ impl App {
     fn update_battery_timer(&mut self) {
         if self.settings.show_battery() {
             self.timer(BATTERY, 5000);
+            self.update_system_battery();
             self.scan_battery();
         } else {
             self.timer(BATTERY, 0);
             self.timer(PLACEMENT, 0);
             self.battery_tray.clear();
-            self.wireless.clear();
+            self.battery_levels.clear();
             self.placement = None;
         }
     }
@@ -1274,19 +1805,45 @@ impl App {
     }
 
     fn query_placement(&mut self) {
-        if self.placement_pending || self.wireless.is_empty() {
+        if self.placement_pending || self.battery_levels.is_empty() {
             return;
         }
         self.placement_pending = true;
         self.spawn(|| Work::Placement(battery::find_placement()));
     }
 
-    fn apply_battery(&mut self) {
-        self.battery_tray
-            .apply(&self.wireless, self.placement, Theme::load(true).light);
+    fn update_system_battery(&mut self) {
+        if !self.settings.show_battery() {
+            return;
+        }
+        let charge = battery::read_system(self.settings.russian());
+        if let Some(charge) = charge {
+            self.battery_levels.insert(battery::SYSTEM_BATTERY, charge);
+        } else {
+            self.battery_levels.remove(&battery::SYSTEM_BATTERY);
+        }
+        self.update_battery_placement();
+        self.apply_battery();
     }
 
-    fn finished_work(&mut self) {
+    fn update_battery_placement(&mut self) {
+        if self.battery_levels.is_empty() {
+            self.timer(PLACEMENT, 0);
+        } else {
+            self.timer(PLACEMENT, 1000);
+            self.query_placement();
+        }
+    }
+
+    fn apply_battery(&mut self) {
+        self.battery_tray.apply(
+            &self.battery_levels,
+            self.placement,
+            Theme::load(true).light,
+        );
+    }
+
+    fn finished_work(&mut self) -> Result<()> {
         while let Ok(result) = self.work.1.try_recv() {
             match result {
                 Work::Media(epoch, track) if epoch == self.epoch => {
@@ -1325,6 +1882,18 @@ impl App {
                     self.media_track = track;
                 }
                 Work::Media(..) => {}
+                Work::Icons(icons) => {
+                    self.icons_pending = false;
+                    if let Some(popup) = self.popup.as_mut().or(self.closed_popup.as_mut()) {
+                        for (path, icon) in icons {
+                            popup.cache_icon(path, icon.and_then(ExtractedIcon::into_bitmap));
+                        }
+                    }
+                    if self.popup.is_some() {
+                        self.invalidate();
+                        self.request_icons();
+                    }
+                }
                 Work::Headsets(levels) => {
                     self.headsets = levels;
                     self.refresh();
@@ -1332,10 +1901,26 @@ impl App {
                 Work::Wireless(levels) => {
                     self.battery_pending = false;
                     if self.settings.show_battery() {
-                        self.wireless = levels;
-                        self.timer(PLACEMENT, if self.wireless.is_empty() { 0 } else { 1000 });
-                        self.query_placement();
-                        self.apply_battery();
+                        self.battery_levels = levels;
+                        self.update_system_battery();
+                    }
+                }
+                Work::RemoteAddress(address) => {
+                    self.remote_address_pending = false;
+                    if let Some(dialog) = &self.android_dialog {
+                        dialog.update_address(address);
+                    }
+                }
+                Work::RemoteToggled(remote) => {
+                    if let Some(dialog) = &self.android_dialog {
+                        dialog.update(&remote);
+                    }
+                    self.remote = Some(remote);
+                    self.remote_events()?;
+                    if std::mem::take(&mut self.remote_reopen) {
+                        self.android_settings()?;
+                    } else {
+                        self.request_remote_address();
                     }
                 }
                 Work::Placement(placement) => {
@@ -1347,18 +1932,120 @@ impl App {
                 }
             }
         }
+        Ok(())
     }
 
-    fn tray_icon_contains(&self, point: POINT) -> bool {
+    fn warm_wallpaper(&self) {
+        if !self.blur_main {
+            return;
+        }
+        let taskbar =
+            unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.unwrap_or(self.window);
+        let mut bounds = RECT::default();
+        if let Some(icon) = self.tray_icon_bounds() {
+            bounds = icon;
+        } else if unsafe { GetWindowRect(taskbar, &mut bounds) }.is_err() {
+            return;
+        }
+        let point = POINT {
+            x: bounds.left + (bounds.right - bounds.left) / 2,
+            y: bounds.top + (bounds.bottom - bounds.top) / 2,
+        };
+        let window = unsafe { WindowFromPoint(point) };
+        let dpi = unsafe { GetDpiForWindow(window) }.max(96);
+        self.wallpaper.prepare(bounds, dpi);
+    }
+
+    fn tray_icon_bounds(&self) -> Option<RECT> {
         let id = NOTIFYICONIDENTIFIER {
             cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
             hWnd: self.window,
             uID: TRAY_ID,
             ..Default::default()
         };
-        unsafe { Shell_NotifyIconGetRect(&id) }.is_ok_and(|r| {
-            point.x >= r.left && point.x < r.right && point.y >= r.top && point.y < r.bottom
-        })
+        unsafe { Shell_NotifyIconGetRect(&id) }.ok()
+    }
+
+    fn tray_icon_at_cursor(&self) -> Option<RECT> {
+        let point = cursor();
+        let contains = |icon: &RECT| unsafe { PtInRect(icon, point) }.as_bool();
+        // Explorer can still be processing the click that caused deactivation.
+        // Use the bounds captured when opening before asking Explorer again.
+        self.tray_bounds
+            .filter(contains)
+            .or_else(|| self.tray_icon_bounds().filter(contains))
+    }
+
+    fn defer_tray_focus_loss(&mut self, next: HWND) -> bool {
+        if !self.is_open() {
+            return false;
+        }
+        if let Some(focus) = &self.tray_focus
+            && focus.keep_open
+            && unsafe { PtInRect(&focus.icon, cursor()) }.as_bool()
+        {
+            return true;
+        }
+        let icon = self.tray_icon_at_cursor().or_else(|| {
+            // A taskbar activation can precede the tray callback, even when
+            // Explorer temporarily reports a different icon position.
+            let mut class = [0_u16; 64];
+            let len = unsafe { GetClassNameW(next, &mut class) }.max(0) as usize;
+            match String::from_utf16_lossy(&class[..len]).as_str() {
+                "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "NotifyIconOverflowWindow"
+                | "TopLevelWindowForOverflowXamlIsland" => self.tray_bounds,
+                _ => None,
+            }
+        });
+        if let Some(icon) = icon {
+            self.track_tray_focus(icon, false);
+            return true;
+        }
+        false
+    }
+
+    fn track_tray_focus(&mut self, icon: RECT, keep_open: bool) {
+        self.tray_focus = Some(TrayFocus {
+            icon,
+            keep_open,
+            started_on_icon: unsafe { PtInRect(&icon, cursor()) }.as_bool(),
+            released_at: None,
+        });
+        self.timer(TRAY_FOCUS, 15);
+    }
+
+    fn check_tray_focus(&mut self) {
+        let Some(focus) = &mut self.tray_focus else {
+            return;
+        };
+        let on_icon = unsafe { PtInRect(&focus.icon, cursor()) }.as_bool();
+        if focus.keep_open && on_icon && unsafe { GetForegroundWindow() } != self.window {
+            let _ = unsafe { SetForegroundWindow(self.window) };
+        }
+        if primary_button_down() {
+            if on_icon || !focus.started_on_icon {
+                focus.released_at = None;
+            } else if unsafe { GetForegroundWindow() } == self.window {
+                self.clear_tray_focus();
+            } else {
+                self.hide();
+            }
+        } else if unsafe { GetForegroundWindow() } == self.window {
+            self.clear_tray_focus();
+        } else {
+            // Keep the intended toggle until Explorer forwards the physical release.
+            if focus.released_at.get_or_insert_with(Instant::now).elapsed() >= TRAY_RELEASE_GRACE {
+                self.hide();
+            }
+        }
+    }
+
+    fn clear_tray_focus(&mut self) {
+        if self.tray_focus.take().is_some() {
+            self.timer(TRAY_FOCUS, 0);
+        }
     }
 
     fn tray_menu(&mut self) -> Result<()> {
@@ -1397,65 +2084,100 @@ impl App {
                     MenuEntry::action(7, "English").with_check(!self.settings.russian()),
                 ],
             ),
-            MenuEntry::action(8, self.text("Slider names…", "Названия ползунков…")),
-            MenuEntry::action(9, self.text("Keyboard shortcut…", "Горячая клавиша…")),
+            MenuEntry::submenu(
+                self.text("Theme", "Тема"),
+                vec![
+                    MenuEntry::action(10, "Mica").with_check(self.settings.backdrop == MICA),
+                    MenuEntry::action(11, "Acrylic").with_check(self.settings.backdrop == ACRYLIC),
+                    MenuEntry::action(12, self.text("Frosted Glass", "Матовое стекло"))
+                        .with_check(self.settings.backdrop == FROSTED),
+                ],
+            ),
+            MenuEntry::submenu(
+                self.text("Advanced", "Дополнительно"),
+                vec![
+                    MenuEntry::action(
+                        13,
+                        self.text(
+                            "Show battery on the taskbar",
+                            "Показывать заряд на панели задач",
+                        ),
+                    )
+                    .with_check(self.settings.show_battery()),
+                    MenuEntry::action(19, self.text("Show player", "Показывать плеер"))
+                        .with_check(self.settings.show_player()),
+                    MenuEntry::action(
+                        21,
+                        self.text("Show mixer icons", "Показывать иконки в микшере"),
+                    )
+                    .with_check(self.settings.show_mixer_icons()),
+                    MenuEntry::action(
+                        20,
+                        self.text("Show Extra dim", "Показывать сверхзатемнение"),
+                    )
+                    .with_check(!self.settings.hidden.contains_key(EXTRA_DIM_KEY)),
+                    MenuEntry::action(
+                        14,
+                        self.text("Run at Windows startup", "Запускать вместе с Windows"),
+                    )
+                    .with_check(settings::autostart_enabled()),
+                    MenuEntry::Separator,
+                    MenuEntry::submenu(
+                        self.text("Animations", "Анимации"),
+                        vec![
+                            MenuEntry::action(
+                                16,
+                                self.text("Use Windows setting", "Как в Windows"),
+                            )
+                            .with_check(self.settings.animations.is_none()),
+                            MenuEntry::action(17, self.text("On", "Включены"))
+                                .with_check(self.settings.animations == Some(true)),
+                            MenuEntry::action(18, self.text("Off", "Выключены"))
+                                .with_check(self.settings.animations == Some(false)),
+                        ],
+                    ),
+                    MenuEntry::action(9, self.text("Shortcuts", "Горячие клавиши")),
+                    MenuEntry::action(3, self.text("Android remote", "Пульт Android")),
+                    MenuEntry::action(8, self.text("Slider names", "Названия ползунков")),
+                    MenuEntry::submenu(self.text("Hidden", "Скрытые"), hidden),
+                ],
+            ),
             MenuEntry::Separator,
-            MenuEntry::action(10, self.text("Background: Mica", "Фон: Mica"))
-                .with_check(self.settings.backdrop == MICA),
-            MenuEntry::action(11, self.text("Background: Acrylic", "Фон: Acrylic"))
-                .with_check(self.settings.backdrop == ACRYLIC),
-            MenuEntry::action(
-                12,
-                self.text("Background: Frosted Glass", "Фон: Матовое стекло"),
-            )
-            .with_check(self.settings.backdrop == FROSTED),
-            MenuEntry::Separator,
-            MenuEntry::action(
-                13,
-                self.text(
-                    "Show battery on the taskbar",
-                    "Показывать заряд на панели задач",
-                ),
-            )
-            .with_check(self.settings.show_battery()),
-            MenuEntry::action(
-                14,
-                self.text("Run at Windows startup", "Запускать вместе с Windows"),
-            )
-            .with_check(settings::autostart_enabled()),
+            MenuEntry::action(1, self.text("Sound settings", "Параметры звука")),
         ];
         let entries = vec![
-            MenuEntry::action(1, self.text("Sound settings", "Параметры звука")),
-            MenuEntry::action(
-                2,
-                self.text("Windows volume mixer", "Микшер громкости Windows"),
-            ),
-            MenuEntry::action(3, self.text("Android remote…", "Пульт Android…")),
-            MenuEntry::Separator,
-            MenuEntry::submenu(self.text("Hidden", "Скрытые"), hidden),
             MenuEntry::submenu(self.text("Settings", "Настройки"), prefs),
             MenuEntry::Separator,
             MenuEntry::action(15, self.text("Exit", "Выход")),
         ];
         let point = cursor();
-        unsafe {
-            SetWindowPos(
-                self.window,
-                None,
-                point.x,
-                point.y,
-                0,
-                0,
-                SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE,
-            )?;
+        if self.popup.is_none() {
+            unsafe {
+                SetWindowPos(
+                    self.window,
+                    None,
+                    point.x,
+                    point.y,
+                    0,
+                    0,
+                    SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE,
+                )?;
+            }
         }
         let dpi = unsafe { GetDpiForWindow(self.window) }.max(96);
         flyout::show(
             self.window,
-            flyout::Placement::Tray(point),
+            flyout::Placement::Tray(self.tray_icon_bounds().unwrap_or(RECT {
+                left: point.x,
+                top: point.y,
+                right: point.x,
+                bottom: point.y,
+            })),
             dpi,
             self.settings.backdrop,
+            self.motion_enabled,
             entries,
+            self.blur_main.then_some(&self.wallpaper),
         )?;
         self.menu = Some(MenuContext::Tray(hidden_keys));
         Ok(())
@@ -1465,7 +2187,9 @@ impl App {
         let Some(popup) = &self.popup else {
             return Ok(());
         };
-        let Some(Entry::Row(row)) = popup.row_at(y).and_then(|i| popup.entries.get(i)) else {
+        let (_, logical_y) = self.logical_point(x, y);
+        let Some(Entry::Row(row)) = popup.row_at(logical_y).and_then(|i| popup.entries.get(i))
+        else {
             return Ok(());
         };
         let key = row.key.clone();
@@ -1480,6 +2204,17 @@ impl App {
             row.title,
             self.text("”", "»")
         );
+        let mut entries = Vec::new();
+        if !self.settings.show_mixer_icons() && row.can_default && !row.default {
+            entries.push(MenuEntry::action(
+                2,
+                self.text(
+                    "Set as default output",
+                    "Сделать устройством вывода по умолчанию",
+                ),
+            ));
+        }
+        entries.push(MenuEntry::action(1, title));
         let mut point = POINT { x, y };
         unsafe {
             let _ = ClientToScreen(self.window, &mut point);
@@ -1490,7 +2225,9 @@ impl App {
             flyout::Placement::At(point),
             dpi,
             self.settings.backdrop,
-            vec![MenuEntry::action(1, title)],
+            self.motion_enabled,
+            entries,
+            self.blur_main.then_some(&self.wallpaper),
         )?;
         self.menu = Some(MenuContext::Row(key, original));
         Ok(())
@@ -1511,12 +2248,29 @@ impl App {
                         self.set_extra_dim(false)?;
                     }
                     self.refresh();
+                } else if id == 2 {
+                    if let Some(control) = self.popup.as_ref().and_then(|popup| {
+                        popup
+                            .entries
+                            .iter()
+                            .zip(&self.targets)
+                            .find_map(|(entry, target)| match (entry, target) {
+                                (Entry::Row(row), Some(Target::Audio(control)))
+                                    if row.key == key =>
+                                {
+                                    Some(control)
+                                }
+                                _ => None,
+                            })
+                    }) {
+                        control.make_default()?;
+                        self.refresh();
+                    }
                 }
             }
             Some(MenuContext::Tray(hidden_keys)) => match id {
                 1 => open_settings(w!("ms-settings:sound"))?,
-                2 => open_settings(w!("ms-settings:apps-volume"))?,
-                3 => self.android_settings(),
+                3 => self.android_settings()?,
                 4 => {
                     self.settings.hidden.clear();
                     self.settings.save_hidden()?;
@@ -1525,11 +2279,18 @@ impl App {
                     self.settings.change_language(id == 6)?;
                     self.update_tray();
                 }
-                8 => self.slider_names(),
-                9 => self.shortcut_dialog(),
-                10..=12 => self
-                    .settings
-                    .change_backdrop([MICA, ACRYLIC, FROSTED][id - 10])?,
+                8 => self.slider_names()?,
+                9 => self.shortcut_dialog()?,
+                10..=12 => {
+                    let backdrop = [MICA, ACRYLIC, FROSTED][id - 10];
+                    self.settings.change_backdrop(backdrop)?;
+                    self.blur_main = backdrop == FROSTED && crate::frosted::enabled(FROSTED);
+                    if self.blur_main {
+                        self.warm_wallpaper();
+                    } else {
+                        self.wallpaper.clear();
+                    }
+                }
                 13 => {
                     self.settings
                         .set_show_battery(!self.settings.show_battery())?;
@@ -1537,6 +2298,51 @@ impl App {
                 }
                 14 => settings::toggle_autostart()?,
                 15 => unsafe { PostQuitMessage(0) },
+                16..=18 => {
+                    let preference = [None, Some(true), Some(false)][id - 16];
+                    self.settings.change_animations(preference)?;
+                    self.motion_enabled = animations_enabled(preference);
+                    self.update_visibility();
+                    self.resize_popup();
+                    if !self.motion_enabled {
+                        self.width_resize = None;
+                        let _ = self.sync_popup_bounds();
+                    }
+                    self.sync_motion_timer();
+                }
+                19 => self.toggle_player()?,
+                21 => {
+                    let show = !self.settings.show_mixer_icons();
+                    self.settings.set_show_mixer_icons(show)?;
+                    if let Some(popup) = &mut self.popup {
+                        popup.set_show_icons(show);
+                        self.resize_popup_width();
+                        self.invalidate();
+                        self.request_icons();
+                    }
+                }
+                20 => {
+                    let previous = self.settings.hidden.remove(EXTRA_DIM_KEY);
+                    if previous.is_none() {
+                        let label = self.text("Extra dim", "Сверхзатемнение").to_owned();
+                        self.settings.hidden.insert(EXTRA_DIM_KEY.into(), label);
+                    }
+                    if let Err(error) = self.settings.save_hidden() {
+                        match previous {
+                            Some(label) => {
+                                self.settings.hidden.insert(EXTRA_DIM_KEY.into(), label);
+                            }
+                            None => {
+                                self.settings.hidden.remove(EXTRA_DIM_KEY);
+                            }
+                        }
+                        return Err(error);
+                    }
+                    if previous.is_none() {
+                        self.set_extra_dim(false)?;
+                    }
+                    self.refresh();
+                }
                 _ if id >= 100 && id - 100 < hidden_keys.len() => {
                     self.settings.hidden.remove(&hidden_keys[id - 100].0);
                     self.settings.save_hidden()?;
@@ -1547,60 +2353,175 @@ impl App {
         }
         Ok(())
     }
-    fn remote_events(&mut self) {
+    fn remote_events(&mut self) -> Result<()> {
         while let Some(event) = self.remote.as_ref().and_then(Remote::next_event) {
             match event {
                 RemoteEvent::Command(request) => request.fulfill(self),
-                RemoteEvent::Pairing(request) if request.alive() => {
-                    let accept = remote::pair_dialog(
+                RemoteEvent::Pairing(request)
+                    if self.android_pairing.is_none() && request.alive() =>
+                {
+                    match RemoteDialog::pair(
                         self.window,
-                        self.settings.backdrop,
+                        self.android_dialog.as_ref(),
                         self.settings.russian(),
+                        self.motion_enabled,
                         &request,
-                    );
-                    request.approve(accept);
+                    ) {
+                        Ok(dialog) => self.android_pairing = Some((dialog, request)),
+                        Err(error) => {
+                            request.approve(false);
+                            return Err(error);
+                        }
+                    }
                 }
                 RemoteEvent::Pairing(request) => request.approve(false),
             }
         }
+        Ok(())
     }
 
-    fn android_settings(&mut self) {
-        if let Some(mut remote) = self.remote.take() {
-            remote::settings_dialog(
+    fn android_settings(&mut self) -> Result<()> {
+        if let Some((dialog, _)) = &self.android_pairing {
+            dialog.activate();
+        } else if let Some(dialog) = &self.android_dialog {
+            dialog.activate();
+        } else if let Some(remote) = &self.remote {
+            self.android_dialog = Some(RemoteDialog::settings(
                 self.window,
-                self.settings.backdrop,
                 self.settings.russian(),
-                &mut remote,
-                |request| request.fulfill(self),
-            );
-            self.remote = Some(remote);
+                self.motion_enabled,
+                remote,
+            )?);
+            self.request_remote_address();
+        } else {
+            self.remote_reopen = true;
+        }
+        Ok(())
+    }
+
+    fn request_remote_address(&mut self) {
+        if self.android_dialog.is_some()
+            && self.remote.as_ref().is_some_and(Remote::enabled)
+            && !self.remote_address_pending
+        {
+            self.remote_address_pending = true;
+            self.spawn(|| Work::RemoteAddress(remote::first_local_address()));
         }
     }
 
-    fn slider_names(&mut self) {
-        self.build_rows();
-        let choices = std::mem::take(&mut self.names);
-        self.targets.clear();
-        crate::dialogs::slider_name_dialog(
-            self.window,
-            self.settings.backdrop,
-            self.settings.russian(),
-            &choices,
-            |id, name| self.settings.set_row_name(id, name).is_ok(),
-        );
+    fn remote_dialog_event(&mut self, source: usize) {
+        if let Some(event) = self
+            .android_pairing
+            .as_ref()
+            .and_then(|(dialog, _)| dialog.take_event(source))
+        {
+            let decision = match event {
+                DialogEvent::CheckPair => self
+                    .android_pairing
+                    .as_ref()
+                    .and_then(|(_, request)| (!request.alive()).then_some(false)),
+                DialogEvent::Close(approved) => Some(approved),
+                DialogEvent::Toggle | DialogEvent::Hidden => None,
+            };
+            if let Some(approved) = decision
+                && let Some((dialog, request)) = self.android_pairing.take()
+            {
+                drop(dialog);
+                request.approve(approved);
+            }
+            return;
+        }
+        let Some(dialog) = &self.android_dialog else {
+            return;
+        };
+        match dialog.take_event(source) {
+            Some(DialogEvent::Close(_)) if self.android_pairing.is_none() && dialog.close() => {
+                self.android_dialog = None;
+            }
+            Some(DialogEvent::Hidden) => {
+                self.android_dialog = None;
+            }
+            Some(DialogEvent::Toggle) if self.android_pairing.is_none() => {
+                if let Some(mut remote) = self.remote.take() {
+                    dialog.set_busy(true);
+                    self.spawn(move || {
+                        remote.toggle();
+                        Work::RemoteToggled(remote)
+                    });
+                }
+            }
+            _ => {}
+        }
     }
 
-    fn shortcut_dialog(&mut self) {
-        let current = self.settings.packed_shortcut();
-        crate::dialogs::shortcut_dialog(
+    fn focus_settings(&self, names: bool) -> bool {
+        if let Some(dialog) = &self.settings_dialog
+            && dialog.alive()
+            && dialog.names == names
+        {
+            dialog.activate();
+            return true;
+        }
+        false
+    }
+
+    fn slider_names(&mut self) -> Result<()> {
+        if self.focus_settings(true) {
+            return Ok(());
+        }
+        let choices = if self.popup.is_some() {
+            self.names.clone()
+        } else {
+            self.build_rows();
+            self.targets.clear();
+            std::mem::take(&mut self.names)
+        };
+        self.settings_dialog = None;
+        self.settings_dialog = dialogs::slider_name_dialog(
             self.window,
             self.settings.backdrop,
             self.settings.russian(),
+            self.motion_enabled,
+            choices,
+            |id, name| {
+                APP.with_borrow_mut(|state| {
+                    let Some(app) = state.as_mut() else {
+                        return false;
+                    };
+                    if app.settings.set_row_name(id, name).is_err() {
+                        return false;
+                    }
+                    app.refresh();
+                    true
+                })
+            },
+        )?;
+        Ok(())
+    }
+
+    fn shortcut_dialog(&mut self) -> Result<()> {
+        if self.focus_settings(false) {
+            return Ok(());
+        }
+        let current = self.settings.packed_shortcut();
+        self.settings_dialog = None;
+        self.settings_dialog = Some(dialogs::shortcut_dialog(
+            self.window,
+            self.settings.backdrop,
+            self.settings.russian(),
+            self.motion_enabled,
             current,
             current != 0 && !self.hotkey_registered,
-            |updated| self.apply_shortcut(updated),
-        );
+            |updated| {
+                APP.with_borrow_mut(|state| {
+                    state
+                        .as_mut()
+                        .ok_or_else(|| "TrayMixer is closing.".to_owned())?
+                        .apply_shortcut(updated)
+                })
+            },
+        )?);
+        Ok(())
     }
 
     fn apply_shortcut(&mut self, packed: u32) -> std::result::Result<(), String> {
@@ -1722,6 +2643,7 @@ impl RemoteControls for App {
 impl Drop for App {
     fn drop(&mut self) {
         self.hide();
+        self.finish_hide();
         let _ = unsafe { UnregisterHotKey(Some(self.window), HOTKEY_ID) };
     }
 }
@@ -1745,6 +2667,17 @@ fn open_settings(uri: PCWSTR) -> Result<()> {
         return Err(Error::from_thread());
     }
     Ok(())
+}
+
+fn primary_button_down() -> bool {
+    unsafe {
+        let button = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+            VK_RBUTTON
+        } else {
+            VK_LBUTTON
+        };
+        GetAsyncKeyState(i32::from(button.0)) < 0
+    }
 }
 
 fn cursor() -> POINT {
@@ -1789,37 +2722,52 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
             WM_PAINT if app.popup.is_some() => app.paint(None),
             flyout::FLYOUT_CLOSED => app.menu_closed(w.0, l.0 != 0),
             WM_ACTIVATE if w.0 & 0xffff == WA_INACTIVE as usize && !flyout::is_open(window) => {
-                if app.popup.is_some() && app.tray_icon_contains(cursor()) {
-                    app.deactivated_by_tray = Some(Instant::now());
+                if !app.defer_tray_focus_loss(HWND(l.0 as _)) {
+                    app.hide();
                 }
-                app.hide();
                 Ok(())
             }
             TRAY => app.tray_event(l.0 as u32),
-            WM_HOTKEY if app.popup.is_some() => {
+            WM_HOTKEY if app.is_open() => {
                 app.hide();
                 Ok(())
             }
             WM_HOTKEY => app.open(),
-            WM_LBUTTONDOWN => app.down(x, y),
-            WM_RBUTTONDOWN => app.row_menu(x, y),
-            WM_MOUSEMOVE => app.pointer(x, y),
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP | WM_RBUTTONDOWN
+            | WM_RBUTTONDBLCLK | WM_MOUSEMOVE | WM_MOUSEWHEEL | WM_KEYDOWN
+                if app.closing() =>
+            {
+                Ok(())
+            }
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                let (x, y) = app.logical_point(x, y);
+                app.down(x, y, message == WM_LBUTTONDBLCLK)
+            }
+            WM_RBUTTONDOWN | WM_RBUTTONDBLCLK => app.row_menu(x, y),
+            WM_MOUSEMOVE => {
+                let (x, y) = app.logical_point(x, y);
+                app.pointer(x, y)
+            }
             WM_LBUTTONUP => {
+                let (x, y) = app.logical_point(x, y);
                 app.up(x, y);
                 Ok(())
             }
             WM_MOUSELEAVE => {
                 app.clear_tooltip();
                 if let Some(popup) = &mut app.popup {
-                    popup.hover = None;
-                    app.invalidate();
+                    if popup.set_hover(None) {
+                        app.sync_motion_timer();
+                        app.invalidate();
+                    }
                 }
                 Ok(())
             }
             WM_MOUSEWHEEL => {
                 let mut point = POINT { x, y };
                 let _ = unsafe { ScreenToClient(window, &mut point) };
-                app.wheel(point.x, point.y, (w.0 >> 16) as i16 as i32)
+                let (x, y) = app.logical_point(point.x, point.y);
+                app.wheel(x, y, (w.0 >> 16) as i16 as i32)
             }
             WM_KEYDOWN => {
                 app.keyboard(w.0 as u16);
@@ -1842,6 +2790,7 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
                 Ok(())
             }
             WM_TIMER if w.0 == BATTERY => {
+                app.update_system_battery();
                 app.scan_battery();
                 Ok(())
             }
@@ -1854,12 +2803,18 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
                 Ok(())
             }
             WM_TIMER if w.0 == MEDIA_TIP => app.show_tooltip(),
-            WORK_READY => {
-                app.finished_work();
+            WM_TIMER if w.0 == TRAY_FOCUS => {
+                app.check_tray_focus();
                 Ok(())
             }
-            remote::REMOTE_EVENT => {
-                app.remote_events();
+            WM_TIMER if w.0 == MOTION => {
+                app.motion_frame();
+                Ok(())
+            }
+            WORK_READY => app.finished_work(),
+            remote::REMOTE_EVENT => app.remote_events(),
+            remote::DIALOG_EVENT => {
+                app.remote_dialog_event(w.0);
                 Ok(())
             }
             MASTER_CHANGED => {
@@ -1881,6 +2836,10 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
                 app.invalidate();
                 Ok(())
             }
+            WM_POWERBROADCAST if w.0 == PBT_APMPOWERSTATUSCHANGE as usize => {
+                app.update_system_battery();
+                Ok(())
+            }
             WM_POWERBROADCAST
                 if w.0 == PBT_APMRESUMEAUTOMATIC as usize
                     || w.0 == PBT_APMRESUMESUSPEND as usize =>
@@ -1892,16 +2851,30 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
                 app.displays.invalidate();
                 let result = app.position_extra_dim();
                 app.wallpaper.clear();
+                app.warm_wallpaper();
+                let placement = app.place();
+                app.sync_motion_timer();
+                app.invalidate();
                 app.query_placement();
-                result
+                result.and(placement)
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => {
                 app.blur_main =
                     app.settings.backdrop == FROSTED && crate::frosted::enabled(FROSTED);
+                if message == WM_SETTINGCHANGE {
+                    app.motion_enabled = animations_enabled(app.settings.animations);
+                    app.update_visibility();
+                }
                 if let Some(popup) = &mut app.popup {
+                    popup.set_motion(app.motion_enabled);
                     popup.apply_theme(window, app.settings.backdrop, app.blur_main);
                 }
+                if !app.motion_enabled {
+                    app.resize_popup();
+                }
+                app.sync_motion_timer();
                 app.wallpaper.clear();
+                app.warm_wallpaper();
                 app.update_tray();
                 app.apply_battery();
                 app.invalidate();
@@ -1909,6 +2882,7 @@ unsafe extern "system" fn window_proc(window: HWND, message: u32, w: WPARAM, l: 
             }
             msg if msg == app.taskbar_message && msg != 0 => {
                 app.publish_tray();
+                app.warm_wallpaper();
                 app.battery_tray.taskbar_created();
                 app.query_placement();
                 Ok(())

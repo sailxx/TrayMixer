@@ -3,16 +3,19 @@ use std::{mem::size_of, ptr::null_mut};
 
 use windows::{
     Win32::{
-        Foundation::{HWND, RECT},
+        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::{Dwm::*, Gdi::*, GdiPlus::*},
         UI::{
             Controls::MARGINS,
             HiDpi::{
-                DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_SYSTEM_AWARE,
+                DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_SYSTEM_AWARE, GetSystemMetricsForDpi,
                 SetThreadDpiAwarenessContext,
             },
-            Shell::ExtractIconExW,
-            WindowsAndMessaging::{DestroyIcon, HICON},
+            Shell::{ExtractIconExW, SHDefExtractIconW},
+            WindowsAndMessaging::{
+                DestroyIcon, HICON, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, SendMessageW,
+                WM_SETICON,
+            },
         },
     },
     core::{Error, HSTRING, PCWSTR, Result, w},
@@ -63,6 +66,10 @@ pub fn alpha(color: u32, opacity: u32) -> u32 {
     (color & 0x00ff_ffff) | (opacity << 24)
 }
 
+pub fn opacity(color: u32, fraction: f32) -> u32 {
+    alpha(color, ((color >> 24) as f32 * fraction).round() as u32)
+}
+
 pub struct Theme {
     pub light: bool,
     pub fg: u32,
@@ -72,7 +79,6 @@ pub struct Theme {
     pub thumb_border: u32,
     pub hover: u32,
     pub sep: u32,
-    pub badge: u32,
     pub media: u32,
     pub tint: u32,
     pub accent: u32,
@@ -99,7 +105,6 @@ impl Theme {
                 thumb_border: 0x29000000,
                 hover: 0x0f000000,
                 sep: 0x14000000,
-                badge: 0xfff3f3f3,
                 media: 0x0c000000,
                 tint: 0x88f9f9f9,
                 accent: 0xff005fb8,
@@ -114,7 +119,6 @@ impl Theme {
                 thumb_border: 0x18ffffff,
                 hover: 0x15ffffff,
                 sep: 0x18ffffff,
-                badge: 0xff2c2c2c,
                 media: 0x40000000,
                 tint: 0x9a202020,
                 accent: 0xff4cc2ff,
@@ -273,10 +277,6 @@ pub fn mixer_icon(size: i32, dim: bool, light: bool) -> Result<HICON> {
             rect(cx - radius, cy - radius, radius * 2.0, radius * 2.0),
             alpha(color, opacity),
         );
-        if radius >= 4.0 {
-            let inner = radius * 0.45;
-            canvas.ellipse(rect(cx - inner, cy - inner, inner * 2.0, inner * 2.0), red);
-        }
     }
     let mut icon = HICON::default();
     unsafe {
@@ -287,18 +287,68 @@ pub fn mixer_icon(size: i32, dim: bool, light: bool) -> Result<HICON> {
     Ok(icon)
 }
 
-impl Icon {
+pub(crate) struct WindowIcons([Option<HICON>; 2]);
+
+impl WindowIcons {
+    pub(crate) fn set(window: HWND, dpi: u32) -> Self {
+        let light = Theme::load(true).light;
+        Self(
+            [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)].map(|(kind, metric)| {
+                let size = unsafe { GetSystemMetricsForDpi(metric, dpi) }.max(16);
+                let icon = mixer_icon(size, false, light).ok()?;
+                unsafe {
+                    SendMessageW(
+                        window,
+                        WM_SETICON,
+                        Some(WPARAM(kind as usize)),
+                        Some(LPARAM(icon.0 as isize)),
+                    );
+                }
+                Some(icon)
+            }),
+        )
+    }
+}
+
+impl Drop for WindowIcons {
+    fn drop(&mut self) {
+        for icon in self.0.into_iter().flatten() {
+            let _ = unsafe { DestroyIcon(icon) };
+        }
+    }
+}
+
+// The owned HICON can cross threads. GDI+ bitmaps stay on the UI thread.
+pub struct ExtractedIcon(isize);
+
+impl ExtractedIcon {
     pub fn extract(path: &str) -> Option<Self> {
         let path = HSTRING::from(path);
-        unsafe {
-            let mut handle = Default::default();
-            if ExtractIconExW(&path, 0, Some(&mut handle), None, 1) != 1 || handle.0.is_null() {
-                return None;
+        // Prefer a larger resource so high-DPI rows can downsample a detailed icon.
+        let mut high_res = HICON::default();
+        let result = unsafe { SHDefExtractIconW(&path, 0, 0, Some(&mut high_res), None, 64) };
+        if !high_res.is_invalid() {
+            let icon = Self(high_res.0 as isize);
+            if result.is_ok() {
+                return Some(icon);
             }
-            let bitmap = Bitmap::new(|out| GdipCreateBitmapFromHICON(handle, out));
-            let _ = DestroyIcon(handle);
-            bitmap.ok().map(Self)
         }
+        let mut handle = HICON::default();
+        let count = unsafe { ExtractIconExW(&path, 0, Some(&mut handle), None, 1) };
+        let icon = (!handle.0.is_null()).then_some(Self(handle.0 as isize));
+        if count == 1 { icon } else { None }
+    }
+
+    pub fn into_bitmap(self) -> Option<Icon> {
+        Bitmap::new(|out| unsafe { GdipCreateBitmapFromHICON(HICON(self.0 as _), out) })
+            .ok()
+            .map(Icon)
+    }
+}
+
+impl Drop for ExtractedIcon {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyIcon(HICON(self.0 as _)) };
     }
 }
 
@@ -314,7 +364,7 @@ impl Bitmap {
 
 pub struct Surface {
     graphics: Graphics,
-    _bitmap: Bitmap,
+    bitmap: Bitmap,
     dib: Dib,
     pub width: i32,
     pub height: i32,
@@ -333,7 +383,7 @@ impl Surface {
         }
         Ok(Self {
             graphics,
-            _bitmap: bitmap,
+            bitmap,
             dib,
             width,
             height,
@@ -376,19 +426,78 @@ impl Surface {
     }
 
     pub fn blit(&self, destination: HDC) {
+        self.blit_height(destination, self.height);
+    }
+
+    pub fn blit_height(&self, destination: HDC, height: i32) {
+        self.blit_region(destination, self.width, height);
+    }
+
+    fn blit_region(&self, destination: HDC, width: i32, height: i32) {
         unsafe {
             GdipFlush(self.graphics.0, FlushIntentionSync);
             let _ = BitBlt(
                 destination,
                 0,
                 0,
-                self.width,
-                self.height,
+                width,
+                height,
                 Some(self.dib.dc),
                 0,
                 0,
                 SRCCOPY,
             );
+        }
+    }
+
+    pub fn blit_popup(
+        &self,
+        destination: HDC,
+        height: i32,
+        size: (i32, i32),
+        scratch: &mut Option<Self>,
+    ) {
+        if size == (self.width, height) {
+            self.blit_height(destination, height);
+            return;
+        }
+        if scratch
+            .as_ref()
+            .is_none_or(|surface| surface.width < size.0 || surface.height < size.1)
+        {
+            *scratch = Self::new(self.width, self.height).ok();
+        }
+        let Some(scaled) = scratch else {
+            self.blit_height(destination, height);
+            return;
+        };
+        // StretchBlt can discard the DIB's alpha on a DWM-backed window.
+        // Scale the premultiplied surface first, then present it with an unscaled copy.
+        let result = unsafe {
+            GdipFlush(self.graphics.0, FlushIntentionSync);
+            GdipSetCompositingMode(scaled.graphics.0, CompositingModeSourceCopy);
+            GdipSetPixelOffsetMode(scaled.graphics.0, PixelOffsetModeHalf);
+            GdipDrawImageRectRectI(
+                scaled.graphics.0,
+                self.bitmap.0.cast(),
+                0,
+                0,
+                size.0,
+                size.1,
+                0,
+                0,
+                self.width,
+                height,
+                UnitPixel,
+                std::ptr::null(),
+                0,
+                null_mut(),
+            )
+        };
+        if check(result).is_ok() {
+            scaled.blit_region(destination, size.0, size.1);
+        } else {
+            self.blit_height(destination, height);
         }
     }
 }
@@ -491,7 +600,7 @@ impl Canvas<'_> {
         });
     }
 
-    pub fn wallpaper(&self, image: &crate::frosted::FrostedImage, region: RectF, tint: u32) {
+    pub fn wallpaper_at(&self, image: &crate::frosted::FrostedImage, region: RectF, origin: POINT) {
         let Ok(bitmap) = Bitmap::new(|out| unsafe {
             GdipCreateBitmapFromScan0(
                 image.width,
@@ -504,7 +613,11 @@ impl Canvas<'_> {
         }) else {
             return;
         };
-        let source = image.source(region);
+        let source = image.source(RectF {
+            X: region.X + origin.x as f32,
+            Y: region.Y + origin.y as f32,
+            ..region
+        });
         unsafe {
             GdipDrawImageRectRect(
                 self.0.0,
@@ -524,7 +637,7 @@ impl Canvas<'_> {
             );
             GdipFlush(self.0.0, FlushIntentionSync);
         }
-        self.fill(region, tint);
+        self.fill(region, crate::frosted::TINT);
     }
 
     pub fn fill(&self, r: RectF, color: u32) {
@@ -579,6 +692,23 @@ impl Canvas<'_> {
         }
     }
 
+    pub fn semicircle(&self, r: RectF, color: u32) {
+        if let Ok(brush) = Brush::new(|out| unsafe { GdipCreateSolidFill(color, out) }) {
+            unsafe {
+                GdipFillPie(
+                    self.0.0,
+                    brush.0.cast(),
+                    r.X,
+                    r.Y,
+                    r.Width,
+                    r.Height,
+                    90.0,
+                    180.0,
+                )
+            };
+        }
+    }
+
     pub fn ellipse_outline(&self, r: RectF, color: u32) {
         if let Ok(pen) = Pen::new(|out| unsafe { GdipCreatePen1(color, 1.0, UnitWorld, out) }) {
             unsafe { GdipDrawEllipse(self.0.0, pen.0, r.X, r.Y, r.Width, r.Height) };
@@ -591,13 +721,13 @@ impl Canvas<'_> {
         }
     }
 
-    pub fn icon(&self, icon: &Icon, r: RectF, muted: bool) {
+    pub fn icon(&self, icon: &Icon, r: RectF, opacity: f32) {
         let (mut width, mut height) = (0, 0);
         let image = icon.0.0.cast();
         unsafe {
             GdipGetImageWidth(image, &mut width);
             GdipGetImageHeight(image, &mut height);
-            let attrs = if muted {
+            let attrs = if opacity < 1.0 {
                 ImageAttributes::new(|out| GdipCreateImageAttributes(out)).ok()
             } else {
                 None
@@ -605,7 +735,7 @@ impl Canvas<'_> {
             if let Some(attrs) = &attrs {
                 let mut matrix = ColorMatrix::default();
                 for i in 0..5 {
-                    matrix.m[i * 6] = if i == 3 { 0.35 } else { 1.0 };
+                    matrix.m[i * 6] = if i == 3 { opacity } else { 1.0 };
                 }
                 GdipSetImageAttributesColorMatrix(
                     attrs.0,
@@ -636,19 +766,42 @@ impl Canvas<'_> {
     }
 }
 
+pub fn warm_popup_fonts(dpi: u32) -> Result<()> {
+    let _runtime = GdiPlus::start()?;
+    let mut text = Text::new(dpi)?;
+    let surface = Surface::new(240, 32)?;
+    let canvas = surface.canvas(0);
+    for (sample, face) in [
+        ("TrayMixer Громкость", Face::Text),
+        ("100%", Face::Value),
+        ("\u{e767}", Face::Glyph),
+        ("\u{e768}", Face::MediaGlyph),
+    ] {
+        text.draw(
+            &canvas,
+            sample,
+            face,
+            0xff000000,
+            rect(0.0, 0.0, 240.0, 32.0),
+            StringAlignmentNear,
+            0,
+        );
+    }
+    Ok(())
+}
+
 pub enum Face {
     Text,
     Value,
     Battery,
     Glyph,
     MediaGlyph,
-    Badge,
     DialogHeading,
     DialogCode,
 }
 
 pub struct Text {
-    fonts: [Font; 8],
+    fonts: [Font; 7],
     scratch: Option<(i32, i32, Graphics, Bitmap)>,
     normal: Format,
     measure: Format,
@@ -681,7 +834,6 @@ impl Text {
                 font(&body, 12.0)?,
                 font(&glyph, 17.0)?,
                 font(&glyph, 16.0)?,
-                font(&glyph, 7.0)?,
                 font(&heading, 22.0)?,
                 font(&code, 28.0)?,
             ],

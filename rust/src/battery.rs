@@ -17,6 +17,7 @@ use windows::{
             Properties::{DEVPROP_TYPE_BYTE, DEVPROP_TYPE_GUID, DEVPROPTYPE},
         },
         Foundation::DEVPROPKEY,
+        System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
     },
     core::{GUID, HSTRING, Interface, PCWSTR, Result, w},
 };
@@ -59,6 +60,27 @@ pub struct WirelessCharge {
     pub name: String,
     pub kind: WirelessKind,
     pub percent: u8,
+}
+
+pub const SYSTEM_BATTERY: GUID = GUID::from_u128(0x61dad437_d13e_46a2_8c51_ef79d70de413);
+
+pub fn read_system(russian: bool) -> Option<WirelessCharge> {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut status) }.ok()?;
+    // Bit 7 means no system battery. A percentage of 255 means unknown.
+    if status.BatteryFlag & 128 != 0 || status.BatteryLifePercent > 100 {
+        return None;
+    }
+    Some(WirelessCharge {
+        name: if russian {
+            "Батарея компьютера"
+        } else {
+            "Computer battery"
+        }
+        .into(),
+        kind: WirelessKind::Other,
+        percent: status.BatteryLifePercent,
+    })
 }
 
 pub fn read_headsets<'a>(ids: impl IntoIterator<Item = &'a str>) -> HashMap<String, u8> {

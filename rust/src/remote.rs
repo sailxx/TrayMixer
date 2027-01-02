@@ -3,7 +3,7 @@ mod dialogs;
 #[path = "remote_identity.rs"]
 mod identity;
 
-pub use dialogs::{pair_dialog, settings_dialog};
+pub use dialogs::{DIALOG_EVENT, DialogEvent, RemoteDialog};
 
 use std::{
     collections::HashMap,
@@ -57,7 +57,7 @@ const MAX_LINE_UNITS: usize = 4095;
 const PAIRING_UI_TIMEOUT: Duration = Duration::from_secs(58);
 
 pub struct Remote {
-    window: HWND,
+    window: usize,
     computer: String,
     server: Option<Server>,
     startup_error: Option<String>,
@@ -66,7 +66,7 @@ pub struct Remote {
 impl Remote {
     pub fn load(window: HWND) -> Self {
         let mut remote = Self {
-            window,
+            window: window.0 as usize,
             computer: computer_name(),
             server: None,
             startup_error: None,
@@ -89,7 +89,7 @@ impl Remote {
 
     fn start(&self, saved: &[u8]) -> Result<Server> {
         let addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT);
-        Server::start(self.window, self.computer.clone(), addr, || {
+        Server::start(HWND(self.window as _), self.computer.clone(), addr, || {
             IdentityData::from_saved(saved)
         })
     }
@@ -130,11 +130,8 @@ impl Remote {
         self.startup_error.as_deref()
     }
 
-    pub fn address(&self) -> String {
-        match first_local_address() {
-            Some(ip) => format!("{}  ·  {ip}", self.computer),
-            None => self.computer.clone(),
-        }
+    pub fn computer(&self) -> &str {
+        &self.computer
     }
 
     pub fn next_event(&self) -> Option<RemoteEvent> {
@@ -900,7 +897,7 @@ fn computer_name() -> String {
     .unwrap_or_else(|_| "TrayMixer".to_owned())
 }
 
-fn first_local_address() -> Option<Ipv4Addr> {
+pub fn first_local_address() -> Option<Ipv4Addr> {
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
     let mut bytes = 15 * 1024;
     for _ in 0..3 {

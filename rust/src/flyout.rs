@@ -1,5 +1,5 @@
 use std::result::Result::Ok;
-use std::{cell::RefCell, ptr::null_mut};
+use std::{cell::RefCell, ptr::null_mut, sync::Arc, time::Instant};
 
 use windows::{
     Win32::{
@@ -16,13 +16,20 @@ use windows::{
 };
 
 use crate::{
-    frosted::{self, FrostedWallpaper, WALLPAPER_READY},
-    paint::{self, FROSTED, Face, GdiPlus, Surface, Text, Theme, rect},
+    frosted::{FrostedImage, FrostedWallpaper},
+    motion::WINDOW_MOTION_TIMER,
+    paint::{self, FROSTED, Face, GdiPlus, Surface, Text, Theme, opacity, rect},
 };
 
 pub const FLYOUT_CLOSED: u32 = WM_APP + 22;
 const CLASS: PCWSTR = w!("TrayMixer.Rust.Flyout");
 const HOVER_TIMER: usize = 1;
+
+fn fade_progress(start: Instant, now: Instant) -> f32 {
+    let elapsed = now.duration_since(start).as_secs_f32();
+    let remaining = 1.0 - (elapsed / 0.150).min(1.0);
+    1.0 - remaining * remaining
+}
 
 thread_local! {
     static MENU: RefCell<Option<Session>> = const { RefCell::new(None) };
@@ -95,7 +102,7 @@ impl Entry {
 }
 
 pub enum Placement {
-    Tray(POINT),
+    Tray(RECT),
     At(POINT),
     Below(RECT),
 }
@@ -105,7 +112,9 @@ pub fn show(
     placement: Placement,
     dpi: u32,
     backdrop: u32,
+    animate: bool,
     entries: Vec<Entry>,
+    wallpaper: Option<&FrostedWallpaper>,
 ) -> Result<()> {
     if entries.is_empty() {
         return Ok(());
@@ -118,19 +127,31 @@ pub fn show(
     let graphics = GdiPlus::start()?;
     let instance = register()?;
     let point = match placement {
-        Placement::Tray(point) | Placement::At(point) => point,
+        Placement::Tray(icon) => POINT {
+            x: icon.left + (icon.right - icon.left) / 2,
+            y: icon.top + (icon.bottom - icon.top) / 2,
+        },
+        Placement::At(point) => point,
         Placement::Below(anchor) => POINT {
             x: anchor.left,
             y: anchor.bottom,
         },
     };
     let monitor = monitor_at(point)?;
+    // Keep the same wallpaper snapshot for the root and every submenu.
+    let wallpaper = wallpaper.and_then(|wallpaper| wallpaper.prepare(monitor.rcMonitor, dpi));
     let theme = Theme::load(backdrop == FROSTED);
-    let blur = frosted::enabled(backdrop);
-    let mut layout = Layout::measure(&entries, dpi, monitor.rcWork);
+    let mut layout = Layout::measure(
+        &entries,
+        dpi,
+        monitor.rcWork,
+        matches!(placement, Placement::Tray(_)).then_some(0),
+    );
     let work = monitor.rcWork;
     let bounds = match placement {
-        Placement::Tray(_) => tray_bounds(&monitor, layout.width, layout.height, dip(12.0, dpi)),
+        Placement::Tray(icon) => {
+            tray_bounds(work, icon, layout.width, layout.height, dip(6.0, dpi))
+        }
         Placement::At(point) => point_bounds(work, point, layout.width, layout.height),
         Placement::Below(anchor) => {
             layout.width = (anchor.right - anchor.left).min(work.right - work.left);
@@ -145,7 +166,7 @@ pub fn show(
         }
     };
     let mut root = Panel::create(
-        instance, owner, entries, layout, bounds, &theme, backdrop, blur, None,
+        instance, owner, entries, layout, bounds, &theme, backdrop, None,
     )?;
     if matches!(placement, Placement::Below(_))
         && let Some(index) = root
@@ -172,19 +193,25 @@ pub fn show(
             instance,
             theme,
             backdrop,
-            blur,
-            dpi,
             monitor: monitor.rcWork,
+            wallpaper,
             text: Text::new(dpi)?,
             panels: vec![root],
             hover: None,
-            hover_delay,
+            hover_delay: hover_delay.min(180),
+            animate,
             _graphics: graphics,
         });
         Ok::<(), Error>(())
     })?;
+    MENU.with_borrow_mut(|state| {
+        if let Some(session) = state {
+            session.panels[0].fade_pending = animate;
+        }
+    });
     unsafe {
         let _ = ShowWindow(window, SW_SHOWNORMAL);
+        let _ = UpdateWindow(window);
         let _ = SetForegroundWindow(window);
         let _ = SetFocus(Some(window));
         SetCapture(window);
@@ -263,20 +290,24 @@ fn monitor_at(point: POINT) -> Result<MONITORINFO> {
     Ok(info)
 }
 
-fn tray_bounds(monitor: &MONITORINFO, width: i32, height: i32, gap: i32) -> RECT {
-    let work = monitor.rcWork;
-    let screen = monitor.rcMonitor;
-    let x = if work.left > screen.left {
-        work.left + gap
+fn tray_bounds(work: RECT, icon: RECT, width: i32, height: i32, gap: i32) -> RECT {
+    let centered_x = icon.left + (icon.right - icon.left - width) / 2;
+    let centered_y = icon.top + (icon.bottom - icon.top - height) / 2;
+    let (x, y) = if icon.right <= work.left {
+        (work.left + gap, centered_y)
+    } else if icon.left >= work.right {
+        (work.right - width - gap, centered_y)
+    } else if icon.bottom <= work.top {
+        (centered_x, work.top + gap)
     } else {
-        work.right - width - gap
+        (centered_x, icon.top.min(work.bottom) - height - gap)
     };
-    let y = if work.top > screen.top {
-        work.top + gap
-    } else {
-        work.bottom - height - gap
-    };
-    screen_rect(x.max(work.left), y.max(work.top), width, height)
+    screen_rect(
+        x.clamp(work.left, (work.right - width).max(work.left)),
+        y.clamp(work.top, (work.bottom - height).max(work.top)),
+        width,
+        height,
+    )
 }
 
 fn point_bounds(work: RECT, point: POINT, width: i32, height: i32) -> RECT {
@@ -302,21 +333,37 @@ fn dip(value: f32, dpi: u32) -> i32 {
     paint::s(value, dpi) as i32
 }
 
+#[derive(Clone)]
 struct Layout {
     dpi: u32,
     width: i32,
     height: i32,
     item_width: i32,
     row_heights: Vec<i32>,
+    submenus: Vec<Option<Layout>>,
+    label_widths: Vec<i32>,
+    tray_root: bool,
     scroll_area: i32,
 }
 
 impl Layout {
-    fn measure(entries: &[Entry], dpi: u32, work: RECT) -> Self {
-        let measured = measure_labels(entries, dpi) + dip(60.0, dpi);
+    fn measure(entries: &[Entry], dpi: u32, work: RECT, tray_depth: Option<usize>) -> Self {
+        let minimum = dip(
+            match tray_depth {
+                Some(0) => 128.0,
+                Some(1) => 166.0,
+                _ => 244.0,
+            },
+            dpi,
+        );
+        let tray_root = tray_depth == Some(0);
+        let label_widths = measure_labels(entries, dpi);
+        let measured = label_widths.iter().copied().max().unwrap_or(0)
+            + dip(if tray_root { 42.0 } else { 60.0 }, dpi);
+        let padding = dip(12.0, dpi).min((work.right - work.left - 1).max(0));
         let item_width = measured
-            .clamp(dip(244.0, dpi), dip(420.0, dpi))
-            .min((work.right - work.left - dip(12.0, dpi)).max(1));
+            .clamp(minimum, dip(420.0, dpi))
+            .min((work.right - work.left - padding).max(1));
         let row_heights: Vec<_> = entries
             .iter()
             .map(|entry| {
@@ -339,10 +386,24 @@ impl Layout {
         };
         Self {
             dpi,
-            width: item_width + dip(12.0, dpi),
+            width: item_width + padding,
             height,
             item_width,
             row_heights,
+            submenus: entries
+                .iter()
+                .map(|entry| match entry {
+                    Entry::Submenu { children, .. } if !children.is_empty() => Some(Self::measure(
+                        children,
+                        dpi,
+                        work,
+                        tray_depth.map(|depth| depth + 1),
+                    )),
+                    _ => None,
+                })
+                .collect(),
+            label_widths,
+            tray_root,
             scroll_area,
         }
     }
@@ -382,7 +443,7 @@ impl Layout {
     }
 }
 
-fn measure_labels(entries: &[Entry], dpi: u32) -> i32 {
+fn measure_labels(entries: &[Entry], dpi: u32) -> Vec<i32> {
     unsafe {
         let mut family = null_mut();
         let name = if GdipCreateFontFamilyFromName(w!("Inter"), null_mut(), &mut family)
@@ -416,21 +477,25 @@ fn measure_labels(entries: &[Entry], dpi: u32) -> i32 {
         let _ = GetTextMetricsW(dc, &mut metrics);
         let overhang = metrics.tmHeight as f32 / 6.0;
         let margin = overhang.ceil() as i32 + (overhang * 1.5).ceil() as i32;
-        let mut longest = 0;
-        for entry in entries
+        let widths = entries
             .iter()
-            .filter(|entry| !matches!(entry, Entry::Separator))
-        {
-            let label = HSTRING::from(entry.label());
-            let mut size = SIZE::default();
-            if GetTextExtentPoint32W(dc, &label, &mut size).as_bool() {
-                longest = longest.max(size.cx + margin);
-            }
-        }
+            .map(|entry| {
+                if matches!(entry, Entry::Separator) {
+                    return 0;
+                }
+                let label = HSTRING::from(entry.label());
+                let mut size = SIZE::default();
+                if GetTextExtentPoint32W(dc, &label, &mut size).as_bool() {
+                    size.cx + margin
+                } else {
+                    0
+                }
+            })
+            .collect();
         SelectObject(dc, previous);
         let _ = DeleteObject(font.into());
         let _ = ReleaseDC(None, dc);
-        longest
+        widths
     }
 }
 
@@ -447,15 +512,56 @@ struct Panel {
     layout: Layout,
     bounds: RECT,
     entries: Vec<Entry>,
-    wallpaper: Option<FrostedWallpaper>,
     surface: Surface,
     controls: Vec<HWND>,
     offset: usize,
     selected: Option<usize>,
     parent_row: Option<usize>,
     background: u32,
-    tint: u32,
     frosted_outline: bool,
+    fade_pending: bool,
+    fade: Option<Instant>,
+}
+
+fn submenu_position(
+    layout: &Layout,
+    parent: RECT,
+    row_top: i32,
+    work: RECT,
+    ancestors: &[Panel],
+) -> (RECT, (f32, f32)) {
+    let y = (row_top - 2).clamp(work.top, (work.bottom - layout.height).max(work.top));
+    let left = parent.left - layout.width;
+    let aligned_x = parent
+        .left
+        .clamp(work.left, (work.right - layout.width).max(work.left));
+    [
+        (left, y, (-1.0, 0.0)),
+        (parent.right, y, (1.0, 0.0)),
+        (aligned_x, parent.top - layout.height, (0.0, -1.0)),
+        (aligned_x, parent.bottom, (0.0, 1.0)),
+    ]
+    .into_iter()
+    .map(|(x, y, direction)| (screen_rect(x, y, layout.width, layout.height), direction))
+    .find(|(candidate, _)| {
+        candidate.left >= work.left
+            && candidate.right <= work.right
+            && candidate.top >= work.top
+            && candidate.bottom <= work.bottom
+            && ancestors.iter().all(|ancestor| {
+                let bounds = ancestor.bounds;
+                candidate.right <= bounds.left
+                    || candidate.left >= bounds.right
+                    || candidate.bottom <= bounds.top
+                    || candidate.top >= bounds.bottom
+            })
+    })
+    .unwrap_or_else(|| {
+        (
+            screen_rect(left.max(work.left), y, layout.width, layout.height),
+            (-1.0, 0.0),
+        )
+    })
 }
 
 impl Panel {
@@ -468,7 +574,6 @@ impl Panel {
         bounds: RECT,
         theme: &Theme,
         backdrop: u32,
-        blur: bool,
         parent_row: Option<usize>,
     ) -> Result<Self> {
         let window = Window(unsafe {
@@ -488,11 +593,22 @@ impl Panel {
             )?
         });
         let surface = Surface::new(layout.width, layout.height)?;
-        let wallpaper = blur.then(|| FrostedWallpaper::new(window.0));
-        let frosted_outline = blur && backdrop == FROSTED;
+        let frosted_outline = backdrop == FROSTED;
         let background = theme.base(backdrop);
-        let tint = frosted::surface_tint(background, backdrop);
         unsafe {
+            // Keep the same rounded frame during the fade and after it settles.
+            let diameter = dip(20.0, layout.dpi);
+            let region = CreateRoundRectRgn(
+                0,
+                0,
+                layout.width + 1,
+                layout.height + 1,
+                diameter,
+                diameter,
+            );
+            if !region.is_invalid() && SetWindowRgn(window.0, Some(region), false) == 0 {
+                let _ = DeleteObject(region.into());
+            }
             let dark = u32::from(!theme.light);
             let border = if frosted_outline {
                 0xffff_fffeu32
@@ -554,29 +670,68 @@ impl Panel {
             layout,
             bounds,
             entries,
-            wallpaper,
             surface,
             controls,
             offset: 0,
             selected: None,
             parent_row,
             background,
-            tint,
             frosted_outline,
+            fade_pending: false,
+            fade: None,
         };
         panel.arrange_controls();
         Ok(panel)
     }
 
-    fn paint(&mut self, hdc: HDC, theme: &Theme, text: &mut Text) {
+    fn start_after_paint(&mut self) {
+        if std::mem::take(&mut self.fade_pending) {
+            if unsafe { SetTimer(Some(self.window.0), WINDOW_MOTION_TIMER, 15, None) } != 0 {
+                self.fade = Some(Instant::now());
+            } else {
+                self.redraw();
+            }
+        }
+    }
+
+    fn animate(&mut self) {
+        if self
+            .fade
+            .is_some_and(|start| fade_progress(start, Instant::now()) >= 1.0)
+        {
+            self.fade = None;
+            let _ = unsafe { KillTimer(Some(self.window.0), WINDOW_MOTION_TIMER) };
+        }
+        self.redraw();
+    }
+
+    fn paint(
+        &mut self,
+        hdc: HDC,
+        theme: &Theme,
+        text: &mut Text,
+        work: RECT,
+        ancestors: &[Panel],
+        wallpaper: Option<&FrostedImage>,
+    ) {
         let canvas = self.surface.canvas(self.background);
         let width = self.layout.width as f32;
         let height = self.layout.height as f32;
-        if let Some(wallpaper) = &self.wallpaper
-            && let Some(image) = wallpaper.prepare(self.bounds, self.layout.dpi)
-        {
-            canvas.wallpaper(&image, rect(0.0, 0.0, width, height), self.tint);
+        if let Some(image) = wallpaper {
+            canvas.wallpaper_at(
+                image,
+                rect(0.0, 0.0, width, height),
+                POINT {
+                    x: self.bounds.left,
+                    y: self.bounds.top,
+                },
+            );
         }
+        // Only fade the content, keeping the wallpaper and highlights at their final colors.
+        let progress = self.fade.map_or(f32::from(!self.fade_pending), |start| {
+            fade_progress(start, Instant::now())
+        });
+        let ink = |color| opacity(color, 0.65 + 0.35 * progress);
         let s = |value| dip(value, self.layout.dpi) as f32;
         let item_width = self.layout.item_width as f32;
         let left = 0.0;
@@ -599,12 +754,7 @@ impl Panel {
             let row_height = row_height as f32;
             if row.enabled() && self.selected == Some(index) {
                 canvas.round(
-                    rect(
-                        left + s(2.0),
-                        y + 1.0,
-                        item_width - s(4.0),
-                        row_height - 2.0,
-                    ),
+                    rect(left + s(2.0), y + 1.0, width - s(4.0), row_height - 2.0),
                     s(4.0),
                     theme.hover,
                 );
@@ -617,27 +767,36 @@ impl Panel {
                         pt(left + s(18.0), center - s(4.0)),
                     ],
                     s(1.5).max(1.0),
-                    theme.accent,
+                    ink(theme.accent),
                 );
             }
-            if matches!(row, Entry::Submenu { .. }) {
-                let edge = left + item_width - s(54.0);
-                canvas.polygon(
-                    &[
-                        pt(edge - s(1.0), center - s(3.0)),
-                        pt(edge + s(2.0), center),
-                        pt(edge - s(1.0), center + s(3.0)),
-                    ],
-                    theme.sub,
-                );
+            if !self.layout.tray_root
+                && let Some(layout) = &self.layout.submenus[index]
+            {
+                let (_, (dx, dy)) =
+                    submenu_position(layout, self.bounds, self.bounds.top + top, work, ancestors);
+                let edge = left
+                    + (s(34.0) + self.layout.label_widths[index] as f32).min(item_width - s(12.0));
+                let arrow = [(-1.0, -3.0), (2.0, 0.0), (-1.0, 3.0)].map(|(along, across)| {
+                    pt(
+                        edge + s(dx * along - dy * across),
+                        center + s(dy * along + dx * across),
+                    )
+                });
+                canvas.polygon(&arrow, theme.sub);
             }
             let color = if row.enabled() { theme.fg } else { theme.sub };
             text.draw(
                 &canvas,
                 row.label(),
                 Face::Text,
-                color,
-                rect(left + s(28.0), y, item_width - s(52.0), row_height),
+                ink(color),
+                rect(
+                    left + s(28.0),
+                    y,
+                    item_width - s(if self.layout.tray_root { 38.0 } else { 52.0 }),
+                    row_height,
+                ),
                 StringAlignmentNear,
                 0,
             );
@@ -653,7 +812,7 @@ impl Panel {
                     pt(center, top),
                     pt(center + step, top + step),
                 ],
-                theme.sub,
+                ink(theme.sub),
             );
             canvas.polygon(
                 &[
@@ -661,7 +820,7 @@ impl Panel {
                     pt(center, bottom),
                     pt(center + step, bottom - step),
                 ],
-                theme.sub,
+                ink(theme.sub),
             );
         }
         if self.frosted_outline {
@@ -689,7 +848,7 @@ impl Panel {
                         None,
                         0,
                         y,
-                        self.layout.item_width,
+                        self.layout.width,
                         height,
                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                     )
@@ -773,13 +932,13 @@ struct Session {
     instance: HINSTANCE,
     theme: Theme,
     backdrop: u32,
-    blur: bool,
-    dpi: u32,
     monitor: RECT,
+    wallpaper: Option<Arc<FrostedImage>>,
     text: Text,
     panels: Vec<Panel>,
     hover: Option<(usize, usize)>,
     hover_delay: u32,
+    animate: bool,
     _graphics: GdiPlus,
 }
 
@@ -800,8 +959,10 @@ impl Session {
             {
                 continue;
             }
-            let y = point.y - area.top;
-            if panel.layout.scroll_area > 0 {
+            let mut y = point.y - area.top;
+            if panel.layout.scroll_area == 0 {
+                y = y.clamp(panel.layout.first_y(), panel.layout.last_y() - 1);
+            } else {
                 if y < panel.layout.first_y() {
                     return Hit::Scroll(index, -1);
                 }
@@ -823,20 +984,25 @@ impl Session {
 
     fn hover(&mut self, point: POINT) {
         let Hit::Row(panel, row) = self.hit(point) else {
+            self.hover = None;
             return;
         };
-        if self.panels[panel].selected == Some(row) {
+        if self.hover == Some((panel, row)) {
             return;
         }
+        let child = self.panels.get(panel + 1);
+        let opens_submenu = matches!(
+            self.panels[panel].entries[row],
+            Entry::Submenu { enabled: true, .. }
+        );
+        let needs_update = match child {
+            Some(child) => child.parent_row != Some(row),
+            None => opens_submenu,
+        };
         let selected = self.panels[panel].entries[row].enabled().then_some(row);
         self.panels[panel].select(selected, false);
-        self.hover = Some((panel, row));
-        if panel + 1 < self.panels.len()
-            || matches!(
-                self.panels[panel].entries[row],
-                Entry::Submenu { enabled: true, .. }
-            )
-        {
+        self.hover = needs_update.then_some((panel, row));
+        if needs_update {
             let _ = unsafe {
                 SetTimer(
                     Some(self.panels[0].window.0),
@@ -883,7 +1049,7 @@ impl Session {
         }
         self.panels.truncate(index + 1);
         let root = self.panels[0].window.0;
-        let panel = &mut self.panels[index];
+        let panel = &self.panels[index];
         let Entry::Submenu {
             enabled: true,
             children,
@@ -902,29 +1068,29 @@ impl Session {
         else {
             return Ok(());
         };
-        let layout = Layout::measure(children, self.dpi, self.monitor);
-        let right = panel.bounds.right;
-        let x = if right + layout.width <= self.monitor.right {
-            right
-        } else {
-            (panel.bounds.left - layout.width).max(self.monitor.left)
+        let Some(layout) = &panel.layout.submenus[row] else {
+            return Ok(());
         };
-        let y = (panel.bounds.top + top - 2)
-            .min(self.monitor.bottom - layout.height - 1)
-            .max(self.monitor.top);
-        let bounds = screen_rect(x, y, layout.width, layout.height);
-        let child = Panel::create(
+        let row_top = panel.bounds.top + top;
+        let (bounds, _) = submenu_position(
+            layout,
+            panel.bounds,
+            row_top,
+            self.monitor,
+            &self.panels[..index],
+        );
+        let mut child = Panel::create(
             self.instance,
             root,
             children.clone(),
-            layout,
+            layout.clone(),
             bounds,
             &self.theme,
             self.backdrop,
-            self.blur,
             Some(row),
         )?;
         let window = child.window.0;
+        child.fade_pending = self.animate;
         self.panels.push(child);
         let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
         let _ = unsafe { InvalidateRect(Some(window), None, false) };
@@ -1065,20 +1231,37 @@ unsafe extern "system" fn window_proc(
             WM_PAINT => {
                 let mut paint = PAINTSTRUCT::default();
                 let hdc = unsafe { BeginPaint(window, &mut paint) };
-                session.panels[panel].paint(hdc, &session.theme, &mut session.text);
+                let (ancestors, panels) = session.panels.split_at_mut(panel);
+                panels[0].paint(
+                    hdc,
+                    &session.theme,
+                    &mut session.text,
+                    session.monitor,
+                    ancestors,
+                    session.wallpaper.as_deref(),
+                );
                 let _ = unsafe { EndPaint(window, &paint) };
+                panels[0].start_after_paint();
                 Dispatch::Done
             }
             WM_PRINT | WM_PRINTCLIENT if wparam.0 != 0 => {
-                session.panels[panel].paint(HDC(wparam.0 as _), &session.theme, &mut session.text);
-                Dispatch::Done
-            }
-            WALLPAPER_READY => {
-                session.panels[panel].redraw();
+                let (ancestors, panels) = session.panels.split_at_mut(panel);
+                panels[0].paint(
+                    HDC(wparam.0 as _),
+                    &session.theme,
+                    &mut session.text,
+                    session.monitor,
+                    ancestors,
+                    session.wallpaper.as_deref(),
+                );
                 Dispatch::Done
             }
             WM_MOUSEMOVE => {
                 session.hover(cursor());
+                Dispatch::Done
+            }
+            WM_TIMER if wparam.0 == WINDOW_MOTION_TIMER => {
+                session.panels[panel].animate();
                 Dispatch::Done
             }
             WM_TIMER if root && wparam.0 == HOVER_TIMER => {

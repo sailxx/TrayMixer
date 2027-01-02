@@ -21,8 +21,11 @@ pub struct Settings {
     pub hidden: BTreeMap<String, String>,
     pub shortcut: Option<(HOT_KEY_MODIFIERS, u32)>,
     pub backdrop: u32,
+    pub animations: Option<bool>,
     packed_shortcut: u32,
     show_battery: bool,
+    show_player: bool,
+    show_mixer_icons: bool,
 }
 
 impl Settings {
@@ -50,9 +53,12 @@ impl Settings {
             shortcut: shortcut(packed),
             packed_shortcut: packed,
             show_battery: dword(CONFIG, w!("ShowBatteryIndicator")).unwrap_or(1) != 0,
+            show_player: dword(CONFIG, w!("ShowPlayer")).unwrap_or(1) != 0,
+            show_mixer_icons: dword(CONFIG, w!("ShowMixerIcons")).unwrap_or(1) != 0,
             backdrop: dword(CONFIG, w!("Backdrop"))
                 .filter(|value| matches!(value, 2 | 3 | 100))
                 .unwrap_or(2),
+            animations: dword(CONFIG, w!("Animations")).map(|value| value != 0),
         }
     }
 
@@ -67,6 +73,26 @@ impl Settings {
     pub fn set_show_battery(&mut self, show: bool) -> Result<()> {
         set_dword(CONFIG, w!("ShowBatteryIndicator"), u32::from(show))?;
         self.show_battery = show;
+        Ok(())
+    }
+
+    pub fn show_player(&self) -> bool {
+        self.show_player
+    }
+
+    pub fn set_show_player(&mut self, show: bool) -> Result<()> {
+        set_dword(CONFIG, w!("ShowPlayer"), u32::from(show))?;
+        self.show_player = show;
+        Ok(())
+    }
+
+    pub fn show_mixer_icons(&self) -> bool {
+        self.show_mixer_icons
+    }
+
+    pub fn set_show_mixer_icons(&mut self, show: bool) -> Result<()> {
+        set_dword(CONFIG, w!("ShowMixerIcons"), u32::from(show))?;
+        self.show_mixer_icons = show;
         Ok(())
     }
 
@@ -110,6 +136,19 @@ impl Settings {
     pub fn change_backdrop(&mut self, value: u32) -> Result<()> {
         set_dword(CONFIG, w!("Backdrop"), value)?;
         self.backdrop = value;
+        Ok(())
+    }
+
+    pub fn change_animations(&mut self, enabled: Option<bool>) -> Result<()> {
+        if let Some(enabled) = enabled {
+            set_dword(CONFIG, w!("Animations"), u32::from(enabled))?;
+        } else {
+            let result = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, CONFIG, w!("Animations")) };
+            if result != ERROR_FILE_NOT_FOUND {
+                result.ok()?;
+            }
+        }
+        self.animations = enabled;
         Ok(())
     }
 

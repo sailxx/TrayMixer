@@ -25,8 +25,8 @@ use windows::{
 
 use crate::{
     flyout::{self, Entry as MenuEntry, Placement},
-    frosted::{self, FrostedWallpaper, WALLPAPER_READY},
-    paint::{Canvas, FROSTED, Face, GdiPlus, Surface, SystemDpi, Text, Theme, alpha, rect, s},
+    motion::{WINDOW_MOTION_TIMER, WindowMotion},
+    paint::{Canvas, Face, GdiPlus, Surface, SystemDpi, Text, Theme, WindowIcons, alpha, rect, s},
 };
 
 const CLASS: PCWSTR = w!("TrayMixer.Rust.SettingsDialog");
@@ -37,12 +37,76 @@ const SAVE: usize = 203;
 const RUN_COMMAND: u32 = WM_APP + 55;
 const STYLE: WINDOW_STYLE =
     WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | WS_CLIPCHILDREN.0 | WS_CLIPSIBLINGS.0);
-const EX_STYLE: WINDOW_EX_STYLE =
+pub(crate) const FIXED_DIALOG_EX_STYLE: WINDOW_EX_STYLE =
     WINDOW_EX_STYLE(WS_EX_DLGMODALFRAME.0 | WS_EX_WINDOWEDGE.0 | WS_EX_CONTROLPARENT.0);
 const KEY_SHIFT: u32 = 0x10000;
 const KEY_CTRL: u32 = 0x20000;
 const KEY_ALT: u32 = 0x40000;
+const FOOTER_BUTTON_RADIUS: f32 = 8.0;
 pub type SliderChoice = (String, String, String, String);
+
+pub(crate) fn footer_button_bounds(right: f32, top: f32, left_width: f32) -> [[f32; 4]; 2] {
+    let right_width = 112.0;
+    let right_left = right - right_width;
+    let left = right_left - 8.0 - left_width;
+    [
+        [left, top, left_width, 32.0],
+        [right_left, top, right_width, 32.0],
+    ]
+}
+
+pub(crate) struct FooterButtonColors {
+    pub fill: u32,
+    pub ink: u32,
+    pub border: Option<u32>,
+    pub focus: u32,
+}
+
+pub(crate) fn draw_footer_button(
+    canvas: &Canvas,
+    text: &mut Text,
+    label: &str,
+    item: &DRAWITEMSTRUCT,
+    dpi: u32,
+    colors: FooterButtonColors,
+    hovered: bool,
+) {
+    let width = (item.rcItem.right - item.rcItem.left) as f32;
+    let height = (item.rcItem.bottom - item.rcItem.top) as f32;
+    let radius = s(FOOTER_BUTTON_RADIUS, dpi);
+    let frame = rect(0.5, 0.5, width - 1.0, height - 1.0);
+    let state = item.itemState.0;
+    let pressed = state & ODS_SELECTED.0 != 0;
+    canvas.round(frame, radius, colors.fill);
+    if state & (ODS_DISABLED.0 | ODS_GRAYED.0) == 0 && (hovered || pressed) {
+        canvas.round(
+            frame,
+            radius,
+            alpha(colors.ink, if pressed { 35 } else { 17 }),
+        );
+    }
+    if let Some(border) = colors.border {
+        canvas.outline(frame, radius, 1.0, border);
+    }
+    if state & ODS_FOCUS.0 != 0 {
+        let inset = 0.5 + s(2.0, dpi);
+        canvas.outline(
+            rect(inset, inset, width - 2.0 * inset, height - 2.0 * inset),
+            s(5.0, dpi),
+            1.0,
+            colors.focus,
+        );
+    }
+    text.draw(
+        canvas,
+        label,
+        Face::Text,
+        colors.ink,
+        rect(0.0, 0.0, width, height),
+        StringAlignmentCenter,
+        0,
+    );
+}
 
 pub(crate) fn fixed_frame(dpi: u32) -> (i32, i32, i32) {
     let metric = |key| unsafe { GetSystemMetricsForDpi(key, dpi) };
@@ -69,67 +133,73 @@ pub(crate) unsafe fn fixed_client(window: HWND, wparam: WPARAM, lparam: LPARAM) 
     bounds.bottom -= vertical;
     LRESULT(0)
 }
-type NameApply<'a> = dyn FnMut(&str, Option<&str>) -> bool + 'a;
-type ShortcutApply<'a> = dyn FnMut(u32) -> std::result::Result<(), String> + 'a;
+type NameApply = dyn FnMut(&str, Option<&str>) -> bool;
+type ShortcutApply = dyn FnMut(u32) -> std::result::Result<(), String>;
 
 pub fn slider_name_dialog(
     owner: HWND,
     backdrop: u32,
     russian: bool,
-    choices: &[SliderChoice],
-    apply: impl FnMut(&str, Option<&str>) -> bool,
-) {
-    if !choices.is_empty() {
-        open(
-            owner,
-            backdrop,
-            russian,
-            Model::Names {
-                choices: choices.to_vec(),
-                selected: 0,
-                apply: Box::new(apply),
-            },
-        );
+    animate: bool,
+    choices: Vec<SliderChoice>,
+    apply: impl FnMut(&str, Option<&str>) -> bool + 'static,
+) -> Result<Option<SettingsDialog>> {
+    if choices.is_empty() {
+        return Ok(None);
     }
+    show(
+        owner,
+        backdrop,
+        russian,
+        animate,
+        Model::Names {
+            choices,
+            selected: 0,
+            apply: Box::new(apply),
+        },
+    )
+    .map(Some)
 }
 
 pub fn shortcut_dialog(
     owner: HWND,
     backdrop: u32,
     russian: bool,
+    animate: bool,
     current: u32,
     unavailable: bool,
-    apply: impl FnMut(u32) -> std::result::Result<(), String>,
-) {
-    open(
+    apply: impl FnMut(u32) -> std::result::Result<(), String> + 'static,
+) -> Result<SettingsDialog> {
+    show(
         owner,
         backdrop,
         russian,
+        animate,
         Model::Shortcut {
             original: current,
             pending: current,
             unavailable,
             apply: Box::new(apply),
         },
-    );
+    )
 }
 
-enum Model<'a> {
+enum Model {
     Names {
         choices: Vec<SliderChoice>,
         selected: usize,
-        apply: Box<NameApply<'a>>,
+        apply: Box<NameApply>,
     },
     Shortcut {
         original: u32,
         pending: u32,
         unavailable: bool,
-        apply: Box<ShortcutApply<'a>>,
+        apply: Box<ShortcutApply>,
     },
 }
 
-struct Dialog<'a> {
-    model: Model<'a>,
+struct Dialog {
+    model: Model,
     window: HWND,
     first: HWND,
     edit: HWND,
@@ -147,13 +217,15 @@ struct Dialog<'a> {
     muted: u32,
     status_color: u32,
     backdrop: u32,
-    wallpaper: Option<FrostedWallpaper>,
+    motion: WindowMotion,
+    animate: bool,
+    surface: Surface,
     brush: HBRUSH,
     edit_font: HFONT,
     painter: Text,
 }
 
-impl Drop for Dialog<'_> {
+impl Drop for Dialog {
     fn drop(&mut self) {
         unsafe {
             if !self.edit_font.is_invalid() {
@@ -166,28 +238,26 @@ impl Drop for Dialog<'_> {
     }
 }
 
-fn open(owner: HWND, backdrop: u32, russian: bool, model: Model<'_>) {
-    let owner = (!owner.0.is_null()).then_some(owner);
-    if let Err(error) = show(owner, backdrop, russian, model) {
-        let error = HSTRING::from(error.to_string());
-        unsafe { MessageBoxW(owner, &error, w!("TrayMixer"), MB_OK | MB_ICONERROR) };
-    }
-}
-
-fn show(owner: Option<HWND>, backdrop: u32, russian: bool, model: Model<'_>) -> Result<()> {
+fn show(
+    owner: HWND,
+    backdrop: u32,
+    russian: bool,
+    animate: bool,
+    model: Model,
+) -> Result<SettingsDialog> {
     let _dpi = SystemDpi::enter();
     let _gdiplus = GdiPlus::start()?;
     let names = matches!(model, Model::Names { .. });
     let title = if names {
         text(russian, "Slider names", "Названия ползунков")
     } else {
-        text(russian, "Keyboard shortcut", "Горячая клавиша")
+        text(russian, "Shortcuts", "Горячие клавиши")
     };
     let title = HSTRING::from(title);
     let dimensions = if names {
         (416.0, 193.0)
     } else {
-        (396.0, 174.0)
+        (396.0, 166.0)
     };
     let mut cursor = POINT::default();
     unsafe { GetCursorPos(&mut cursor)? };
@@ -197,20 +267,18 @@ fn show(owner: Option<HWND>, backdrop: u32, russian: bool, model: Model<'_>) -> 
         ..Default::default()
     };
     unsafe { GetMonitorInfoW(monitor, &mut monitor_info).ok()? };
-    let mut dpi = owner
-        .map_or(96, |owner| unsafe { GetDpiForWindow(owner) })
-        .max(96);
+    let mut dpi = unsafe { GetDpiForWindow(owner) }.max(96);
     let mut monitor_y = dpi;
     let _ = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut monitor_y) };
-    let theme = Theme::load(backdrop == FROSTED);
+    let theme = Theme::load(false);
     let light = theme.light;
-    let field = match (light, backdrop == FROSTED) {
-        (true, _) => 0xffff_ffff,
-        (false, true) => 0xff23_1717,
-        (false, false) => 0xff2b_2b2b,
-    };
+    let base = if light { 0xfff8_f8f8 } else { 0xff20_2020 };
+    let field = if light { 0xffee_eeee } else { 0xff29_2929 };
+    let client_width = s(dimensions.0, dpi) as i32;
+    let client_height = s(dimensions.1, dpi) as i32;
+    let surface = Surface::new(client_width, client_height)?;
     let painter = Text::new(dpi)?;
-    let dialog = RefCell::new(Dialog {
+    let dialog = Box::new(RefCell::new(Dialog {
         model,
         window: HWND::default(),
         first: HWND::default(),
@@ -221,19 +289,21 @@ fn show(owner: Option<HWND>, backdrop: u32, russian: bool, model: Model<'_>) -> 
         russian,
         expanded: false,
         status: String::new(),
-        base: theme.base(backdrop),
+        base,
         foreground: if light { 0xff1b_1b1b } else { 0xfff4_f4f4 },
         border: if light { 0xffc1_c1c1 } else { 0xff4b_4b4b },
         muted: if light { 0xff55_5555 } else { 0xffb5_b5b5 },
         status_color: if light { 0xff91_2825 } else { 0xffff_aa9f },
         backdrop,
-        wallpaper: None,
+        motion: WindowMotion::new(animate),
+        animate,
+        surface,
         field,
         theme,
         brush: unsafe { CreateSolidBrush(colorref(field)) },
         edit_font: HFONT::default(),
         painter,
-    });
+    }));
     let instance = HINSTANCE(unsafe { GetModuleHandleW(None)? }.0);
     let class = WNDCLASSW {
         lpszClassName: CLASS,
@@ -244,14 +314,10 @@ fn show(owner: Option<HWND>, backdrop: u32, russian: bool, model: Model<'_>) -> 
     };
     unsafe { RegisterClassW(&class) };
     let work = monitor_info.rcWork;
-    let (width, height) = fixed_window_size(
-        s(dimensions.0, dpi) as i32,
-        s(dimensions.1, dpi) as i32,
-        dpi,
-    );
+    let (width, height) = fixed_window_size(client_width, client_height, dpi);
     let window = unsafe {
         CreateWindowExW(
-            EX_STYLE,
+            FIXED_DIALOG_EX_STYLE,
             CLASS,
             &title,
             STYLE,
@@ -262,105 +328,73 @@ fn show(owner: Option<HWND>, backdrop: u32, russian: bool, model: Model<'_>) -> 
             None,
             None,
             Some(instance),
-            Some((&raw const dialog).cast()),
+            Some(std::ptr::from_ref(dialog.as_ref()).cast()),
         )?
     };
-    let window_guard = DialogWindow(window);
+    let settings = SettingsDialog {
+        window,
+        names,
+        state: dialog,
+        _icons: WindowIcons::set(window, dpi),
+        _graphics: _gdiplus,
+    };
     {
-        let mut dialog = dialog.borrow_mut();
-        dialog.window = window;
-        if frosted::enabled(backdrop) {
-            dialog.wallpaper = Some(FrostedWallpaper::new(window));
-        }
-        dialog.apply_caption();
-        dialog.controls()?;
+        let mut state = settings.state.borrow_mut();
+        state.window = window;
+        state.apply_caption();
+        state.controls()?;
     }
-    let original_owner_enabled =
-        owner.is_some_and(|owner| unsafe { IsWindowEnabled(owner) }.as_bool());
-    if let Some(owner) = owner.filter(|_| original_owner_enabled) {
-        let _ = unsafe { EnableWindow(owner, false) };
-    }
-    unsafe {
-        let _ = ShowWindow(window, SW_SHOW);
-        let _ = SetForegroundWindow(window);
-        let _ = SetFocus(Some(dialog.borrow().first));
-    }
-    let result = modal_loop(window, &dialog);
-    flyout::close(window);
-    if let Some(owner) = owner.filter(|_| original_owner_enabled) {
+    settings.activate();
+    let first = settings.state.borrow().first;
+    let _ = unsafe { SetFocus(Some(first)) };
+    Ok(settings)
+}
+
+pub struct SettingsDialog {
+    pub window: HWND,
+    pub names: bool,
+    state: Box<RefCell<Dialog>>,
+    _icons: WindowIcons,
+    _graphics: GdiPlus,
+}
+
+impl SettingsDialog {
+    pub fn activate(&self) {
+        self.state.borrow_mut().motion.show(self.window);
         unsafe {
-            let _ = EnableWindow(owner, true);
-            if IsWindowVisible(owner).as_bool() {
-                let _ = SetForegroundWindow(owner);
-            }
+            let _ = ShowWindow(self.window, SW_SHOW);
+            let _ = SetForegroundWindow(self.window);
         }
     }
-    drop(window_guard);
-    result
+
+    pub fn alive(&self) -> bool {
+        self.state.borrow().window == self.window
+    }
 }
 
-struct DialogWindow(HWND);
-
-impl Drop for DialogWindow {
+impl Drop for SettingsDialog {
     fn drop(&mut self) {
-        if unsafe { IsWindow(Some(self.0)) }.as_bool() {
-            let _ = unsafe { DestroyWindow(self.0) };
+        if self.alive() {
+            flyout::close(self.window);
+            let _ = unsafe { DestroyWindow(self.window) };
         }
     }
 }
 
-fn modal_loop(window: HWND, dialog: &RefCell<Dialog<'_>>) -> Result<()> {
-    let mut message = MSG::default();
-    while unsafe { IsWindow(Some(window)) }.as_bool() {
-        match unsafe { GetMessageW(&mut message, None, 0, 0) }.0 {
-            -1 => return Err(windows::core::Error::from_thread()),
-            0 => {
-                unsafe { PostQuitMessage(message.wParam.0 as i32) };
-                break;
-            }
-            _ => {}
-        }
-        if message.hwnd == window && message.message == RUN_COMMAND {
-            let command = message.wParam.0;
-            if command == FIRST {
-                pick_name(dialog);
-            } else {
-                dialog.borrow_mut().commit(command);
-            }
-            continue;
-        }
-        if message.hwnd == window && message.message == flyout::FLYOUT_CLOSED {
-            let mut state = dialog.borrow_mut();
-            state.expanded = false;
-            if let Model::Names {
-                choices, selected, ..
-            } = &mut state.model
-                && let Some(index) = message
-                    .wParam
-                    .0
-                    .checked_sub(1)
-                    .filter(|&index| index < choices.len())
-            {
-                *selected = index;
-                state.load_choice();
-            }
-            let _ = unsafe { InvalidateRect(Some(state.first), None, false) };
-            continue;
-        }
-        if flyout::is_open(window) {
-            unsafe {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
-            }
-            continue;
+pub fn translate_key(window: HWND, message: &MSG) -> bool {
+    if let Some(dialog) = unsafe { dialog_state(window).as_ref() }
+        && let Ok(mut state) = dialog.try_borrow_mut()
+    {
+        if state.motion.closing() {
+            return true;
         }
         if matches!(message.message, WM_KEYDOWN | WM_SYSKEYDOWN) {
             let vk = message.wParam.0 as u32;
             if vk == VK_ESCAPE.0 as u32 {
-                break;
+                let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                return true;
             }
             let focused = unsafe { GetFocus() };
-            let mut state = dialog.borrow_mut();
             if focused == state.first {
                 if matches!(state.model, Model::Names { .. })
                     && [VK_RETURN, VK_SPACE, VK_DOWN, VK_F4]
@@ -368,7 +402,7 @@ fn modal_loop(window: HWND, dialog: &RefCell<Dialog<'_>>) -> Result<()> {
                         .any(|key| u32::from(key.0) == vk)
                 {
                     state.schedule(FIRST);
-                    continue;
+                    return true;
                 }
                 if let Model::Shortcut { pending, .. } = &mut state.model {
                     let mods = keyboard_modifiers();
@@ -377,26 +411,20 @@ fn modal_loop(window: HWND, dialog: &RefCell<Dialog<'_>>) -> Result<()> {
                             *pending = vk | mods;
                             state.sync_shortcut();
                         }
-                        continue;
+                        return true;
                     }
                 }
             }
             if vk == VK_RETURN.0 as u32 {
                 state.schedule(if focused == state.reset { RESET } else { SAVE });
-                continue;
-            }
-        }
-        unsafe {
-            if !IsDialogMessageW(window, &message).as_bool() {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
+                return true;
             }
         }
     }
-    Ok(())
+    unsafe { IsDialogMessageW(window, message).as_bool() }
 }
 
-impl Dialog<'_> {
+impl Dialog {
     fn t<'a>(&self, en: &'a str, ru: &'a str) -> &'a str {
         text(self.russian, en, ru)
     }
@@ -447,7 +475,11 @@ impl Dialog<'_> {
         };
         unsafe { SetWindowSubclass(child, Some(child_proc), 1, 0).ok()? };
         if id != EDIT {
-            let diameter = self.n(if id == FIRST { 7.0 } else { 8.0 }) * 2;
+            let diameter = self.n(if id == FIRST {
+                7.0
+            } else {
+                FOOTER_BUTTON_RADIUS
+            }) * 2;
             unsafe {
                 let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
                 if !region.is_invalid() && SetWindowRgn(child, Some(region), false) == 0 {
@@ -508,19 +540,12 @@ impl Dialog<'_> {
                 SendMessageW(self.edit, EM_SETLIMITTEXT, Some(WPARAM(120)), None);
             }
         }
-        let (reset_text, reset_bounds, save_bounds) = if name_dialog {
-            (
-                self.t("Reset", "Сбросить"),
-                [18.0, 143.0, 96.0, 32.0],
-                [286.0, 143.0, 112.0, 32.0],
-            )
+        let (reset_text, right, top) = if name_dialog {
+            (self.t("Reset", "Сбросить"), 398.0, 143.0)
         } else {
-            (
-                self.t("Disable", "Отключить"),
-                [18.0, 124.0, 106.0, 32.0],
-                [266.0, 124.0, 112.0, 32.0],
-            )
+            (self.t("Disable", "Отключить"), 378.0, 116.0)
         };
+        let [reset_bounds, save_bounds] = footer_button_bounds(right, top, 112.0);
         self.reset = self.child(w!("BUTTON"), reset_text, RESET, borderless, reset_bounds)?;
         self.save = self.child(
             w!("BUTTON"),
@@ -583,10 +608,14 @@ impl Dialog<'_> {
             return;
         };
         let choice = &choices[*selected];
+        self.status.clear();
         set_text(self.first, &format!("{} · {}", choice.2, choice.1));
         set_text(self.edit, current_name(choice));
         self.sync_names();
-        let _ = unsafe { InvalidateRect(Some(self.first), None, false) };
+        unsafe {
+            let _ = InvalidateRect(Some(self.first), None, false);
+            let _ = InvalidateRect(Some(self.window), None, false);
+        }
     }
 
     fn sync_names(&self) {
@@ -663,19 +692,18 @@ impl Dialog<'_> {
                     choice.3 = next.unwrap_or_default().into();
                     self.load_choice();
                 } else {
-                    let caption = HSTRING::from(self.t("Slider names", "Названия ползунков"));
-                    let message = HSTRING::from(
-                        self.t("Could not save the name.", "Не удалось сохранить название."),
-                    );
-                    unsafe {
-                        MessageBoxW(Some(self.window), &message, &caption, MB_OK | MB_ICONERROR)
-                    };
+                    self.status = self
+                        .t("Could not save the name.", "Не удалось сохранить название.")
+                        .into();
+                    let _ = unsafe { InvalidateRect(Some(self.window), None, false) };
                 }
             }
             Model::Shortcut { pending, apply, .. } => {
                 match apply(if command == RESET { 0 } else { *pending }) {
                     Ok(()) => {
-                        let _ = unsafe { DestroyWindow(self.window) };
+                        let _ = unsafe {
+                            PostMessageW(Some(self.window), WM_CLOSE, WPARAM(0), LPARAM(0))
+                        };
                     }
                     Err(error) => {
                         self.status = error;
@@ -687,47 +715,18 @@ impl Dialog<'_> {
     }
 
     fn draw(&mut self, target: HDC) {
-        let mut bounds = RECT::default();
-        if unsafe { GetClientRect(self.window, &mut bounds) }.is_err()
-            || bounds.right <= 0
-            || bounds.bottom <= 0
-        {
-            return;
-        }
-        let Ok(surface) = Surface::new(bounds.right, bounds.bottom) else {
-            return;
-        };
-        let canvas = surface.canvas(self.base);
-        if let Some(wallpaper) = &self.wallpaper {
-            let mut origin = POINT::default();
-            if unsafe { ClientToScreen(self.window, &mut origin) }.as_bool() {
-                let area = RECT {
-                    left: origin.x,
-                    top: origin.y,
-                    right: origin.x + bounds.right,
-                    bottom: origin.y + bounds.bottom,
-                };
-                if let Some(image) = wallpaper.prepare(area, self.dpi) {
-                    let tint = if self.backdrop == FROSTED {
-                        alpha(self.base, if self.theme.light { 200 } else { 104 })
-                    } else {
-                        frosted::surface_tint(self.base, self.backdrop)
-                    };
-                    canvas.wallpaper(
-                        &image,
-                        rect(0.0, 0.0, bounds.right as f32, bounds.bottom as f32),
-                        tint,
-                    );
-                }
-            }
-        }
+        let canvas = self.surface.canvas(self.base);
         let box_at = |values: [f32; 4]| {
             let [x, y, w, h] = values.map(|value| s(value, self.dpi));
             rect(x, y, w, h)
         };
         if matches!(self.model, Model::Names { .. }) {
             let slider = self.t("Slider", "Ползунок");
-            let name = self.t("Name", "Название");
+            let (name, name_color) = if self.status.is_empty() {
+                (self.t("Name", "Название"), self.muted)
+            } else {
+                (self.status.as_str(), self.status_color)
+            };
             self.painter.draw(
                 &canvas,
                 slider,
@@ -741,7 +740,7 @@ impl Dialog<'_> {
                 &canvas,
                 name,
                 Face::Text,
-                self.muted,
+                name_color,
                 box_at([20.0, 73.0, 378.0, 19.0]),
                 StringAlignmentNear,
                 0,
@@ -778,10 +777,24 @@ impl Dialog<'_> {
                 &self.status,
                 Face::Text,
                 self.status_color,
-                box_at([18.0, 83.0, 360.0, 36.0]),
+                box_at([18.0, 77.0, 360.0, 30.0]),
             );
         }
-        surface.blit(target);
+        let footer = if matches!(self.model, Model::Names { .. }) {
+            135.0
+        } else {
+            108.0
+        };
+        canvas.fill(
+            rect(
+                s(18.0, self.dpi),
+                s(footer, self.dpi),
+                self.surface.width as f32 - s(36.0, self.dpi),
+                1.0,
+            ),
+            self.border,
+        );
+        self.surface.blit(target);
     }
 
     fn draw_item(&mut self, item: &DRAWITEMSTRUCT) {
@@ -796,7 +809,6 @@ impl Dialog<'_> {
         let canvas = surface.canvas(self.base);
         let focused = item.itemState.0 & ODS_FOCUS.0 != 0;
         let disabled = item.itemState.0 & (ODS_DISABLED.0 | ODS_GRAYED.0) != 0;
-        let pressed = item.itemState.0 & ODS_SELECTED.0 != 0;
         let round = |value| s(value, self.dpi);
         let w = width as f32;
         let h = height as f32;
@@ -820,58 +832,48 @@ impl Dialog<'_> {
         } else {
             self.foreground
         };
-        let r = round(if field { 7.0 } else { 8.0 });
-        let frame = rect(0.5, 0.5, w - 1.0, h - 1.0);
-        canvas.round(frame, r, fill);
-        if !field && !disabled && cursor_in(item.hwndItem) {
-            canvas.round(frame, r, alpha(fg, if pressed { 35 } else { 17 }));
-        }
-        if !primary || disabled || focused {
+        let text = window_text(item.hwndItem);
+        if field {
+            let frame = rect(0.5, 0.5, w - 1.0, h - 1.0);
+            let radius = round(7.0);
             let edge = if focused || (picker && self.expanded) {
                 self.theme.accent
             } else {
                 self.border
             };
-            canvas.outline(frame, r, 1.0, edge);
-        }
-        if focused && primary && !disabled {
-            let inset = round(2.0);
-            canvas.outline(
-                rect(
-                    0.5 + inset,
-                    0.5 + inset,
-                    w - 1.0 - 2.0 * inset,
-                    h - 1.0 - 2.0 * inset,
-                ),
-                round(4.0),
-                1.0,
+            canvas.round(frame, radius, fill);
+            canvas.outline(frame, radius, 1.0, edge);
+            self.painter.draw(
+                &canvas,
+                &text,
+                Face::Text,
                 fg,
+                rect(
+                    round(10.0),
+                    0.0,
+                    w - round(if picker { 37.0 } else { 20.0 }),
+                    h,
+                ),
+                StringAlignmentNear,
+                0,
+            );
+        } else {
+            let accent_fill = primary && !disabled;
+            draw_footer_button(
+                &canvas,
+                &mut self.painter,
+                &text,
+                item,
+                self.dpi,
+                FooterButtonColors {
+                    fill,
+                    ink: fg,
+                    border: (!accent_fill).then_some(self.border),
+                    focus: if accent_fill { fg } else { self.theme.accent },
+                },
+                cursor_in(item.hwndItem),
             );
         }
-        let text = window_text(item.hwndItem);
-        let text_rect = if field {
-            rect(
-                round(10.0),
-                0.0,
-                w - round(if picker { 37.0 } else { 20.0 }),
-                h,
-            )
-        } else {
-            rect(0.0, 0.0, w, h)
-        };
-        self.painter.draw(
-            &canvas,
-            &text,
-            Face::Text,
-            fg,
-            text_rect,
-            if field {
-                StringAlignmentNear
-            } else {
-                StringAlignmentCenter
-            },
-            0,
-        );
         if picker {
             let x = w - round(16.0);
             let y = h / 2.0;
@@ -898,7 +900,7 @@ impl Dialog<'_> {
     }
 }
 
-fn pick_name(dialog: &RefCell<Dialog<'_>>) {
+fn pick_name(dialog: &RefCell<Dialog>) {
     let mut state = dialog.borrow_mut();
     let Model::Names {
         choices, selected, ..
@@ -924,7 +926,9 @@ fn pick_name(dialog: &RefCell<Dialog<'_>>) {
         Placement::Below(bounds),
         state.dpi,
         state.backdrop,
+        state.animate,
         entries,
+        None,
     )
     .is_ok()
     {
@@ -932,6 +936,10 @@ fn pick_name(dialog: &RefCell<Dialog<'_>>) {
         let _ = unsafe { InvalidateRect(Some(state.first), None, false) };
     }
 }
+fn dialog_state(window: HWND) -> *const RefCell<Dialog> {
+    unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) as _ }
+}
+
 unsafe extern "system" fn window_proc(window: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if msg == WM_NCCALCSIZE {
         return unsafe { fixed_client(window, w, l) };
@@ -941,16 +949,40 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, w: WPARAM, l: LPAR
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, creation.lpCreateParams as isize) };
         return unsafe { DefWindowProcW(window, msg, w, l) };
     }
-    let state = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *const RefCell<Dialog<'_>>;
+    let state = dialog_state(window);
     if msg == WM_NCDESTROY {
+        if let Some(state) = unsafe { state.as_ref() }
+            && let Ok(mut state) = state.try_borrow_mut()
+        {
+            state.window = HWND::default();
+        }
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, 0) };
     } else if !state.is_null() {
         let dialog = unsafe { &*state };
         if msg == WM_ERASEBKGND {
             return LRESULT(1);
         }
-        if msg == WM_CLOSE {
-            let _ = unsafe { DestroyWindow(window) };
+        if msg == WM_CLOSE || (msg == WM_TIMER && w.0 == WINDOW_MOTION_TIMER) {
+            if msg == WM_CLOSE {
+                flyout::close(window);
+            }
+            if let Ok(mut state) = dialog.try_borrow_mut() {
+                let done = if msg == WM_CLOSE {
+                    state.motion.close(window)
+                } else {
+                    state.motion.tick(window)
+                };
+                drop(state);
+                if done {
+                    let _ = unsafe { DestroyWindow(window) };
+                }
+            }
+            return LRESULT(0);
+        }
+        if msg == RUN_COMMAND && w.0 == FIRST {
+            if !dialog.borrow().motion.closing() {
+                pick_name(dialog);
+            }
             return LRESULT(0);
         }
         if let Ok(mut state) = dialog.try_borrow_mut() {
@@ -962,12 +994,30 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, w: WPARAM, l: LPAR
                     let _ = unsafe { EndPaint(window, &paint) };
                     return LRESULT(0);
                 }
+                WM_ENTERSIZEMOVE => state.motion.stop_opening(window),
                 WM_PRINTCLIENT => {
                     state.draw(HDC(w.0 as _));
                     return LRESULT(0);
                 }
-                WM_MOVE | WALLPAPER_READY => {
-                    let _ = unsafe { InvalidateRect(Some(window), None, false) };
+                RUN_COMMAND => {
+                    if !state.motion.closing() {
+                        state.commit(w.0);
+                    }
+                    return LRESULT(0);
+                }
+                flyout::FLYOUT_CLOSED => {
+                    state.expanded = false;
+                    if let Model::Names {
+                        choices, selected, ..
+                    } = &mut state.model
+                        && let Some(index) =
+                            w.0.checked_sub(1).filter(|&index| index < choices.len())
+                    {
+                        *selected = index;
+                        state.load_choice();
+                    }
+                    let _ = unsafe { InvalidateRect(Some(state.first), None, false) };
+                    return LRESULT(0);
                 }
                 WM_CTLCOLOREDIT => {
                     let dc = HDC(w.0 as _);
